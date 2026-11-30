@@ -1,9 +1,12 @@
 ---
-# --- Antigravity rule keys ---
+# Antigravity rule keys
 trigger: glob
 globs: "**/*.md, !**/.agents/**, !**/.github/**"
 description: "Use when creating or editing any Markdown file: required frontmatter fields, code-block language tags, and filename casing rules." # shared with VS Code
-# --- VS Code instruction keys ---
+# Claude Code rule keys: only `paths` is read, as a YAML list; negated globs are undocumented, so the .agents and .github exclusions are dropped
+paths:
+  - "**/*.md"
+# VS Code instruction keys
 name: "Markdown Standards"
 applyTo: "**/*.md, !**/.agents/**, !**/.github/**"
 ---

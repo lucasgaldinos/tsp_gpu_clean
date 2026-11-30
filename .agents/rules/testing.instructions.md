@@ -1,9 +1,12 @@
 ---
-# --- Antigravity rule keys ---
+# Antigravity rule keys
 trigger: glob
 globs: "tests/**/*.py"
 description: "Use when writing, refactoring, reviewing, or splitting tests in gpu_accelerated_clean: mirrored package layout, one responsibility per file, hermetic fixtures, deterministic seeds, CPU/GPU parity, numeric rounding contracts, and defect-tracking xfails." # shared with VS Code
-# --- VS Code instruction keys ---
+# Claude Code rule keys: only `paths` is read, as a YAML list
+paths:
+  - "tests/**/*.py"
+# VS Code instruction keys
 name: "Testing Standards (gpu_accelerated_clean)"
 applyTo: "tests/**/*.py"
 ---

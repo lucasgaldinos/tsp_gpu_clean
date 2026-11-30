@@ -1,9 +1,14 @@
 ---
-# --- Antigravity rule keys ---
+# Antigravity rule keys
 trigger: glob
 globs: "documents_tcc/**/*.md, documents_tcc/**/*.tex, documentation/walkthroughs/**/*.md" # shared with VS Code
 description: "Use when writing Portuguese prose in plans, walkthroughs, or TCC chapters: Brazilian register, anti-calque rules, and the artifact language map."
-# --- VS Code instruction keys ---
+# Claude Code rule keys: only `paths` is read, as a YAML list
+paths:
+  - "documents_tcc/**/*.md"
+  - "documents_tcc/**/*.tex"
+  - "documentation/walkthroughs/**/*.md"
+# VS Code instruction keys
 name: "Prose Language"
 applyTo: "documents_tcc/**/*.md, documents_tcc/**/*.tex, documentation/walkthroughs/**/*.md"
 ---

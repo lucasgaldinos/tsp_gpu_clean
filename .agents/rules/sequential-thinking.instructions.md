@@ -1,8 +1,9 @@
 ---
-# --- Antigravity rule keys ---
+# Antigravity rule keys
 trigger: model_decision
 description: "Use whenever the sequentialthinking MCP tool is called: when to invoke it, what each schema field means, and the revision, branch, and extension rules." # shared with VS Code
-# --- VS Code instruction keys ---
+# Claude Code: no `paths`, which would make this always-on. It is exposed as a skill through .claude/skills/sequential-thinking/SKILL.md, so the description above is the trigger
+# VS Code instruction keys
 name: "Sequential Thinking Tool Usage"
 ---
 

@@ -1,8 +1,9 @@
 ---
-# --- Antigravity rule keys ---
+# Antigravity rule keys
 trigger: always_on
 description: "Use whenever updating plan files, TODOs, symbol registries, walkthroughs, or Solution blocks." # shared with VS Code
-# --- VS Code instruction keys ---
+# Claude Code rule keys: none needed, a rule without `paths` is loaded at launch, which matches always_on
+# VS Code instruction keys
 name: "Plan & Task Update Standards"
 applyTo: "**"
 ---

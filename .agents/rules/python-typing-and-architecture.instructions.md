@@ -1,9 +1,14 @@
 ---
-# --- Antigravity rule keys ---
+# Antigravity rule keys
 trigger: glob
 globs: "**/*.py, **/*.cu, **/*.cuh, !**/.agents/**, !**/.github/**, !**/archive/**"
 description: "Use when writing, typing, refactoring, or reviewing Python 3.12+ and CUDA/CuPy code: import root, PEP 695/698 typing, representation-qualified strategy/operator/CUDA naming & header placement, NumPy/CuPy boundary protocols, GPU caching, TSPLIB95/CVRP invariants, and DuckDB safety." # shared with VS Code
-# --- VS Code instruction keys ---
+# Claude Code rule keys: only `paths` is read, as a YAML list; negated globs are undocumented, so the archive, .agents and .github exclusions are dropped
+paths:
+  - "**/*.py"
+  - "**/*.cu"
+  - "**/*.cuh"
+# VS Code instruction keys
 name: "Python 3.12, Typing & GPU/Routing Architecture"
 applyTo: "**/*.py, **/*.cu, **/*.cuh, !**/.agents/**, !**/.github/**, !**/archive/**"
 ---

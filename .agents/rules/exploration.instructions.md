@@ -1,8 +1,9 @@
 ---
-# --- Antigravity rule keys ---
+# Antigravity rule keys
 trigger: model_decision
 description: "Use when exploring the workspace: tree listing, targeted search before reading, parallel tool calls, and stopping once context is sufficient." # shared with VS Code
-# --- VS Code instruction keys ---
+# Claude Code: no `paths`, which would make this always-on. It is exposed as a skill through .claude/skills/workspace-exploration/SKILL.md, so the description above is the trigger
+# VS Code instruction keys
 name: "Workspace Exploration"
 ---
 
