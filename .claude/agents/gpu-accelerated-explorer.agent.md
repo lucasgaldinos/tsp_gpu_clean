@@ -1,0 +1,1 @@
+../../.agents/agents/gpu-accelerated-explorer.agent.md

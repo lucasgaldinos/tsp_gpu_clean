@@ -24,7 +24,13 @@ tools: [
     github/search_repositories,
     github/search_users,
     ms-vscode.vscode-websearchforcopilot/websearch,
-  ] # specify the tools this agent can use. If not set, all enabled tools are allowed.
+    Read,
+    Grep,
+    Glob,
+    Bash,
+    WebFetch,
+    WebSearch,
+  ] # Capitalized names above are Claude Code, the rest VS Code; each tool ignores names it does not know. specify the tools this agent can use. If not set, all enabled tools are allowed.
 model: ['DeepSeek V4 Flash (deepseek)', 'DeepSeek V4 Pro (deepseek)']
 user-invocable: true
 ---

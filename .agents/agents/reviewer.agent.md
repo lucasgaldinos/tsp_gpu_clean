@@ -24,8 +24,15 @@ tools:
     'actor-critic-thinking/*',
     vscodeGeneral/rename,
     todo,
+    Read,
+    Edit,
+    Write,
+    Grep,
+    Glob,
+    Bash,
+    TodoWrite,
   ]
-model: "DeepSeek V4.1 Pro (deepseek)"
+model: ["DeepSeek V4.1 Pro (deepseek)"]
 ---
 You are the review-and-planning worker, invoked as a subagent.
 

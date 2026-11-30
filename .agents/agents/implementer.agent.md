@@ -7,7 +7,7 @@ description: >
   the picker.
 user-invocable: false
 tools:
-  [vscode/memory, vscode/resolveMemoryFileUri, execute/runNotebookCell, execute/executionSubagent, execute/getTerminalOutput, execute/killTerminal, execute/sendToTerminal, execute/runInTerminal, read, edit, search, vscodeNotebooks/runNotebookCell]
+  [vscode/memory, vscode/resolveMemoryFileUri, execute/runNotebookCell, execute/executionSubagent, execute/getTerminalOutput, execute/killTerminal, execute/sendToTerminal, execute/runInTerminal, read, edit, search, vscodeNotebooks/runNotebookCell, Read, Edit, Write, Grep, Glob, Bash]
 model:
   [
     "DeepSeek V4.1 Flash (deepseek)"

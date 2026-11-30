@@ -6,7 +6,7 @@ description: >
   orchestrate-subagents-vscode skill for its operating procedure. Reads files to orient but never
   writes code or edits files.
 tools:
-  [vscode/vscodeAPI, vscode/askQuestions, read, agent, search, web, 'sequentialthinking/*', 'debugmcp/*', 'sequentialthinking/*', 'sequentialthinking/*', todo]
+  [vscode/vscodeAPI, vscode/askQuestions, read, agent, search, web, 'sequentialthinking/*', 'debugmcp/*', 'sequentialthinking/*', 'sequentialthinking/*', todo, Read, Grep, Glob, WebFetch, WebSearch, Agent, TodoWrite, AskUserQuestion]
 agents:
   [
     "reviewer",

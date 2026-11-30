@@ -2,7 +2,8 @@
 name: gpu accelerated explorer
 description: This agent should be used for exploring and gathering information on this repo, focusing on understanding its structure, functionality, and dependencies. It can utilize various tools to read pdfs, read documents, analyze data to provide comprehensive insights and evaluate code quality.
 argument-hint: "['What is the main purpose of this repository?', 'What are the key components of this repository?', 'How do the different modules interact with each other?', 'What are the main dependencies of this repository?', 'how does connections between modules work in this repository?']"
-tools: ["vscode", "execute", "read", "agent", "edit", "search", "web", "todo"]
+# tools: lowercase names are VS Code, Capitalized names are Claude Code; each tool ignores the names it does not know, but a list with no known name refuses to spawn
+tools: ["vscode", "execute", "read", "agent", "edit", "search", "web", "todo", "Read", "Grep", "Glob", "Bash", "Edit", "Write", "WebFetch", "WebSearch", "TodoWrite"]
 model: ['DeepSeek V4 Flash (deepseek)', 'DeepSeek V4 Pro (deepseek)']
 ---
 
