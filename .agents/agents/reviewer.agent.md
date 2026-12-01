@@ -31,6 +31,8 @@ tools:
     Glob,
     Bash,
     TodoWrite,
+    mcp__sequentialthinking__*,
+    mcp__actor-critic-thinking__*,
   ]
 model: ["DeepSeek V4.1 Pro (deepseek)"]
 ---

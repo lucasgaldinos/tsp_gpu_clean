@@ -30,7 +30,15 @@ tools: [
     Bash,
     WebFetch,
     WebSearch,
-  ] # Capitalized names above are Claude Code, the rest VS Code; each tool ignores names it does not know. specify the tools this agent can use. If not set, all enabled tools are allowed.
+    mcp__context7__*,
+    mcp__deepwiki__*,
+    mcp__sequentialthinking__*,
+    mcp__github__search_code,
+    mcp__github__search_issues,
+    mcp__github__search_pull_requests,
+    mcp__github__search_repositories,
+    mcp__github__search_users,
+  ] # Capitalized and mcp__* names are Claude Code, the rest VS Code; each tool ignores names it does not know. specify the tools this agent can use. If not set, all enabled tools are allowed.
 model: ['DeepSeek V4 Flash (deepseek)', 'DeepSeek V4 Pro (deepseek)']
 user-invocable: true
 ---

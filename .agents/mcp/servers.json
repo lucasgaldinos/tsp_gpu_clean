@@ -1,0 +1,16 @@
+{
+  "_comment": [
+    "Project-scope MCP servers for this repository. Render with:",
+    "python3 ~/.agents/mcp/sync_mcp.py --project .",
+    "Generated files (.mcp.json, .vscode/mcp.json, .agents/mcp_config.json) are local, never committed.",
+    "duckdb stays disabled by default: an open connection holds the DuckDB file lock and blocks",
+    "benchmark ingestion into the same database; enable it only for read-only inspection sessions."
+  ],
+  "servers": {
+    "duckdb": {
+      "enabled": false,
+      "command": "uvx",
+      "args": ["mcp-server-duckdb", "--db-path", "${PROJECT_DIR}/datasets/db/routing.duckdb", "--readonly"]
+    }
+  }
+}
