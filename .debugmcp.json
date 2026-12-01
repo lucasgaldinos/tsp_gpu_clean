@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "adapters": {
+    "python": {
+      "command": "debugpy-adapter",
+      "args": [],
+      "type": "python",
+      "extensions": [".py"],
+      "transport": "stdio",
+      "launch": {
+        "python": "${workspaceFolder}/.venv/bin/python",
+        "cwd": "${workspaceFolder}",
+        "subProcess": false
+      }
+    },
+    "pytest": {
+      "command": "debugpy-adapter",
+      "args": [],
+      "type": "python",
+      "extensions": [".select-by-configurationName"],
+      "transport": "stdio",
+      "launch": {
+        "python": "${workspaceFolder}/.venv/bin/python",
+        "program": "${workspaceFolder}/.venv/bin/pytest",
+        "args": ["${file}", "-x", "-s", "-p", "no:cacheprovider"],
+        "cwd": "${workspaceFolder}",
+        "subProcess": false
+      }
+    },
+    "python-sync": {
+      "command": "debugpy-adapter",
+      "args": [],
+      "type": "python",
+      "extensions": [".select-by-configurationName"],
+      "transport": "stdio",
+      "launch": {
+        "python": "${workspaceFolder}/.venv/bin/python",
+        "cwd": "${workspaceFolder}",
+        "subProcess": false,
+        "env": {"CUDA_LAUNCH_BLOCKING": "1"}
+      }
+    }
+  }
+}
