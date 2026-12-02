@@ -15,7 +15,7 @@ modifications:
       - description: >
           Standardized document per markdown instructions: added formal YAML frontmatter, aligned legacy links to modular analysis-gpu-2opt-*.md and analysis-simulated-annealing-*.md references, grounded code paths in src/algorithms/, and validated code fences.
 related_files:
-  - "[analysis-gpu-2opt-integration-postmortem.md](./analysis-gpu-2opt-integration-postmortem.md)"
+  - "[analysis-2opt-gpu-integration-postmortem.md](./analysis-2opt-gpu-integration-postmortem.md)"
   - "[analysis-simulated-annealing-foundations.md](./analysis-simulated-annealing-foundations.md)"
   - "[analysis-simulated-annealing-gpu-execution.md](./analysis-simulated-annealing-gpu-execution.md)"
   - "[analysis-genetic-algorithm-memetic-lineage.md](./analysis-genetic-algorithm-memetic-lineage.md)"

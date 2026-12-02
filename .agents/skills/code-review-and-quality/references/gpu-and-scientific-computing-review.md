@@ -28,7 +28,7 @@ scope: global
 related_files:
   - "[SKILL.md](../SKILL.md)"
   - "[guide-gpu-cpu-comparison-methodology.md](../../../../documentation/knowledge-base/guide-gpu-cpu-comparison-methodology.md)"
-  - "[analysis-gpu-2opt-parallel-architectures.md](../../../../documentation/knowledge-base/analysis-gpu-2opt-parallel-architectures.md)"
+  - "[analysis-2opt-gpu-parallel-architectures.md](../../../../documentation/knowledge-base/analysis-2opt-gpu-parallel-architectures.md)"
 tags:
   - review/quality
   - review/correctness
@@ -228,4 +228,4 @@ auditing `if (tid == 0)` block lengths in `src/algorithms/strategies/**/kernels/
 ## Related references
 
 - [guide-gpu-cpu-comparison-methodology.md](../../../../documentation/knowledge-base/guide-gpu-cpu-comparison-methodology.md) — warm-up vs AOT precompilation, host serialization bottlenecks, timing boundaries.
-- [analysis-gpu-2opt-parallel-architectures.md](../../../../documentation/knowledge-base/analysis-gpu-2opt-parallel-architectures.md) — thread mapping, wave serialization, shared-memory budget on GP107.
+- [analysis-2opt-gpu-parallel-architectures.md](../../../../documentation/knowledge-base/analysis-2opt-gpu-parallel-architectures.md) — thread mapping, wave serialization, shared-memory budget on GP107.

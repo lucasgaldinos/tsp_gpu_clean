@@ -15,9 +15,9 @@ modifications:
       - description: >
           Fixed LaTeX math notation syntax error in Symbol Table.
 related_files:
-  - "[analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md)"
-  - "[analysis-gpu-2opt-performance-modeling.md](./analysis-gpu-2opt-performance-modeling.md)"
-  - "[analysis-gpu-2opt-reduction-strategies.md](./analysis-gpu-2opt-reduction-strategies.md)"
+  - "[analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md)"
+  - "[analysis-2opt-gpu-performance-modeling.md](./analysis-2opt-gpu-performance-modeling.md)"
+  - "[analysis-2opt-gpu-reduction-strategies.md](./analysis-2opt-gpu-reduction-strategies.md)"
   - "[two_opt_single.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_single.cu)"
 tags:
   - analysis/gpu

@@ -15,9 +15,9 @@ modifications:
       - description: >
           Standardized document per markdown instructions: added formal YAML frontmatter, resolved L1265 warning into technical prose on generational GPU normalization and speedup scaling, updated obsolete links at L1417/L1429/L1443 to modular analysis-gpu-2opt-*.md files, and validated code fences.
 related_files:
-  - "[analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md)"
-  - "[analysis-gpu-2opt-performance-modeling.md](./analysis-gpu-2opt-performance-modeling.md)"
-  - "[analysis-gpu-2opt-reduction-strategies.md](./analysis-gpu-2opt-reduction-strategies.md)"
+  - "[analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md)"
+  - "[analysis-2opt-gpu-performance-modeling.md](./analysis-2opt-gpu-performance-modeling.md)"
+  - "[analysis-2opt-gpu-reduction-strategies.md](./analysis-2opt-gpu-reduction-strategies.md)"
   - "[analysis-gpu-memory-calculation.md](./analysis-gpu-memory-calculation.md)"
   - "[two_opt_batch.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_batch.cu)"
 tags:
@@ -1447,7 +1447,7 @@ We **cannot** normalize speedup directly against Fujimoto due to algorithmic dif
 - Hardware explains: ~1× (similar generation GPUs)
 - **Conclusion:** 5× gain is purely from **1-wave design with perfect occupancy**
 
-**Detailed Comparison:** See [3-Way Comparison Table](./analysis-gpu-2opt-parallel-architectures.md) in 2opt parallelization strategies document for complete analysis of Fujimoto vs Rocki vs Our Implementation.
+**Detailed Comparison:** See [3-Way Comparison Table](./analysis-2opt-gpu-parallel-architectures.md) in 2opt parallelization strategies document for complete analysis of Fujimoto vs Rocki vs Our Implementation.
 
 ---
 
@@ -1459,7 +1459,7 @@ $$
 \text{Speedup Ratio} \approx \frac{\text{Bandwidth}_{\text{new}}}{\text{Bandwidth}_{\text{old}}} \times \frac{\text{Cache Efficiency}_{\text{new}}}{\text{Cache Efficiency}_{\text{old}}}
 $$
 
-**Formal Speedup Model:** For complete mathematical derivation with all hardware parameters exposed, see [Speedup Formula Synthesis](./analysis-gpu-2opt-performance-modeling.md) in the 2opt parallelization strategies document.
+**Formal Speedup Model:** For complete mathematical derivation with all hardware parameters exposed, see [Speedup Formula Synthesis](./analysis-2opt-gpu-performance-modeling.md) in the 2opt parallelization strategies document.
 
 **For compute-bound algorithms:**
 $$
@@ -1473,7 +1473,7 @@ $$
 
 **So GTX 1050 is ~same speed as GTX 285 for 2-opt** (worse bandwidth canceled by better cache).
 
-**RTX 3090 Performance Prediction:** For detailed analysis and prediction of RTX 3090 performance (137× improvement, 1.2 μs kernel time), see [RTX 3090 Prediction](./analysis-gpu-2opt-performance-modeling.md) in the 2opt parallelization strategies document.
+**RTX 3090 Performance Prediction:** For detailed analysis and prediction of RTX 3090 performance (137× improvement, 1.2 μs kernel time), see [RTX 3090 Prediction](./analysis-2opt-gpu-performance-modeling.md) in the 2opt parallelization strategies document.
 
 **Literature on GPU Performance Scaling:**
 
@@ -2195,7 +2195,7 @@ Combine benchmarking (A.6) with profiling (A.7) to provide **comprehensive valid
 
 ### Cross-Referenced Technical Documents
 
-- **2-opt Parallelization Strategies Comparison:** See [analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md) for detailed analysis of:
+- **2-opt Parallelization Strategies Comparison:** See [analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md) for detailed analysis of:
   + Section 0.5: Speedup formula synthesis with hardware parameters
   + Section 8.2.1: 3-way comparison (Fujimoto vs. Rocki vs. This Work)
   + RTX 3090 performance prediction (137× improvement calculation)
