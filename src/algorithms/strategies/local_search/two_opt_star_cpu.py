@@ -19,7 +19,7 @@ from utils.route_helpers import restore_routes_shape, to_cpu_batch
 
 from .two_opt_star_helpers import (
   _CPU_MODES,
-  _DELTA_EPS,
+  DELTA_EPS,
   MOVE_RELOCATE,
   MOVE_SWAP,
   MOVE_TWO_OPT_STAR,
@@ -113,7 +113,7 @@ class LocalSearchCPURouteTwoOptStar(StrategyBase, LocalSearchStrategy):
     """Find the steepest improving inter-route move anchored at `(r_a, pos_v)`."""
     v = state.routes[r_a][pos_v]
     m = len(state.routes)
-    best_delta = _DELTA_EPS
+    best_delta = DELTA_EPS
     best_type = 0
     best_arg1 = -1
     best_rb = -1
@@ -256,7 +256,7 @@ class LocalSearchCPURouteTwoOptStar(StrategyBase, LocalSearchStrategy):
       if m < 2:
         break
       if self.mode == "best":
-        best_delta = _DELTA_EPS
+        best_delta = DELTA_EPS
         best_move: tuple[int, int, int, int, int] | None = None
         for r_a in range(m):
           for pos_v in range(len(state.routes[r_a])):
@@ -295,7 +295,7 @@ class LocalSearchCPURouteTwoOptStar(StrategyBase, LocalSearchStrategy):
               omega_l=omega_l,
               omega_k=omega_k,
             )
-            if mtype != 0 and delta < _DELTA_EPS:
+            if mtype != 0 and delta < DELTA_EPS:
               pool.append((delta, mtype, r_a, arg1, r_b, arg2))
         if not pool:
           break

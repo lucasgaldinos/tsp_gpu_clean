@@ -11,6 +11,7 @@ aliased, and each must reject a negative budget or an unknown mode before doing 
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -540,27 +541,26 @@ def test_multi_move_gpu_candidate_k_supports_sparse_sub_route(berlin52_problem: 
 
 
 def test_gpu_two_opt_kernels_use_block_wide_cooperative_reversal() -> None:
-  """WHAT: Falsifiable test confirming two_opt kernels use block-wide cooperative reversal.
+  """WHAT: every 2-opt kernel reverses its segment through the one shared cooperative helper.
 
-  WHY: Task 11.16 (DP11-18, 2OPT-A) eliminated thread-0 serial reversal `while (left < right)`.
+  WHY: Task 11.16 (DP11-18, 2OPT-A) eliminated the thread-0 serial reversal
+  `while (left < right)`, and Task 18.1 (DP18-1) then collapsed the five inline copies of the
+  block-wide loop into `two_opt_reverse_segment`, so a fix to the reversal cannot diverge
+  between kernels (and the 3-opt port reuses the same body).
+
+  EXPECTED: the loop `for (int k = tid; k < num_swaps; k += block_size)` exists exactly once,
+  in `two_opt_common.cuh`; each kernel calls the helper and carries no inline reversal loop
+  and no serial `while (left < right)`.
   """
-  from pathlib import Path
-  kernels_dir = (
-    Path(__file__).resolve().parents[4]
-    / "src"
-    / "algorithms"
-    / "strategies"
-    / "local_search"
-    / "kernels"
-  )
+  kernels_dir = Path(__file__).resolve().parents[4] / "src" / "algorithms" / "strategies" / "local_search" / "kernels"
+  loop = "for (int k = tid; k < num_swaps; k += block_size)"
+  header = (kernels_dir / "two_opt_common.cuh").read_text(encoding="utf-8")
+  assert header.count(loop) == 1, "two_opt_common.cuh must own exactly one cooperative reversal loop"
   for kernel_file in ["two_opt_batch.cu", "two_opt_single.cu", "two_opt_multi_move.cu"]:
     source = (kernels_dir / kernel_file).read_text(encoding="utf-8")
-    assert "for (int k = tid; k < num_swaps; k += block_size)" in source, (
-      f"{kernel_file} must use block-wide cooperative reversal loop"
-    )
-    assert "while (left < right)" not in source, (
-      f"{kernel_file} must not contain serial while (left < right) reversal"
-    )
+    assert "two_opt_reverse_segment(" in source, f"{kernel_file} must call the shared reversal helper"
+    assert loop not in source, f"{kernel_file} must not re-inline the cooperative reversal loop"
+    assert "while (left < right)" not in source, f"{kernel_file} must not contain serial while (left < right) reversal"
 
 
 def test_batch_kernel_guards_grid_bounds_and_reduces_exactly() -> None:
@@ -573,15 +573,7 @@ def test_batch_kernel_guards_grid_bounds_and_reduces_exactly() -> None:
   EXPECTED: the guard exists before any tour access, and the serial tail is bounded by
   `min(block_size, 64)` instead of `block_size`.
   """
-  from pathlib import Path
-  kernels_dir = (
-    Path(__file__).resolve().parents[4]
-    / "src"
-    / "algorithms"
-    / "strategies"
-    / "local_search"
-    / "kernels"
-  )
+  kernels_dir = Path(__file__).resolve().parents[4] / "src" / "algorithms" / "strategies" / "local_search" / "kernels"
   for kernel_file in ["two_opt_batch.cu", "two_opt_single.cu"]:
     source = (kernels_dir / kernel_file).read_text(encoding="utf-8")
     assert "for (int i = 1; i < block_size; i++)" not in source, (
@@ -672,7 +664,6 @@ def test_batch_gpu_candidate_mode_never_reads_the_tour_extent() -> None:
   assert strategy.d2h_bytes == 0
   assert isinstance(improved, cupy.ndarray)
   assert 2 in context._gpu_candidate_lists
-
 
 
 @pytest.mark.gpu

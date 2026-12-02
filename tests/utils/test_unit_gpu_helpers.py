@@ -57,10 +57,12 @@ class RecordingCompiler:
 
   def __init__(self) -> None:
     self.calls: list[tuple[str, str]] = []
+    self.options: list[tuple[str, ...]] = []
     self.compiled: object = object()
 
-  def __call__(self, kernel_path_str: str, kernel_function_name: str) -> object:
+  def __call__(self, kernel_path_str: str, kernel_function_name: str, extra_options: tuple[str, ...]) -> object:
     self.calls.append((kernel_path_str, kernel_function_name))
+    self.options.append(extra_options)
     return self.compiled
 
 
@@ -114,6 +116,26 @@ def test_load_kernel_picks_the_nearest_existing_candidate(
   expected_path = candidates[expected_index] / KERNEL_FILENAME
   assert compiler.calls == [(str(expected_path), KERNEL_FUNCTION)]
   assert result is compiler.compiled
+
+
+def test_load_kernel_forwards_extra_options_to_the_compiler(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+  """WHAT: `load_kernel` with and without `extra_options`.
+
+  WHY: compile-time specialisations (`-DFLAG=1`) are keyed by these options in the compilation
+  cache; dropping them would make every specialisation run the same binary.
+  EXPECTED: the compiler receives the options tuple unchanged, and `()` when none are given.
+  """
+  compiler = RecordingCompiler()
+  monkeypatch.setattr(gpu_helpers, "_compile_kernel_cached", compiler)
+  caller = caller_path(tmp_path)
+  nearest = candidate_dirs(caller)[0]
+  nearest.mkdir(parents=True, exist_ok=True)
+  (nearest / KERNEL_FILENAME).write_text(KERNEL_SOURCE, encoding="utf-8")
+
+  load_kernel(KERNEL_FILENAME, KERNEL_FUNCTION, str(caller))
+  load_kernel(KERNEL_FILENAME, KERNEL_FUNCTION, str(caller), extra_options=("-DFLAG=1",))
+
+  assert compiler.options == [(), ("-DFLAG=1",)]
 
 
 def test_load_kernel_reports_every_searched_location(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -224,7 +246,7 @@ def test_load_kernel_recompiles_when_the_source_changes(tmp_path: Path) -> None:
   caller_file = tmp_path / "caller_module.py"
   assert cp is not None, "this test is device-only"
   gpu_helpers._compile_kernel_cached.cache_clear()
-  gpu_helpers._KERNEL_SOURCE_DIGESTS.clear()
+  gpu_helpers._KERNEL_DEPENDENCY_DIGESTS.clear()
 
   try:
     kernel_path.write_text('extern "C" __global__ void probe_kernel(int *out) { out[0] = 1; }\n', encoding="utf-8")
@@ -240,4 +262,4 @@ def test_load_kernel_recompiles_when_the_source_changes(tmp_path: Path) -> None:
     assert int(second_out[0]) == 2, "a rewritten kernel source must be recompiled, not served from cache"
   finally:
     gpu_helpers._compile_kernel_cached.cache_clear()
-    gpu_helpers._KERNEL_SOURCE_DIGESTS.clear()
+    gpu_helpers._KERNEL_DEPENDENCY_DIGESTS.clear()

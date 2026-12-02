@@ -80,30 +80,30 @@ def test_problem_context_exposes_constraints_and_topology(
   expected_closed: bool,
   expected_bounds: tuple[int, int],
 ) -> None:
-  """WHAT: `constraints`, `return_to_depot`, `is_closed`, and `resolve_route_bounds` per variant.
-  WHY: Operators read `context.constraints` and `context.is_closed` without device syncs.
-  EXPECTED: closed VRP (`CVRP`/`DCVRP`) -> `is_closed=True`, bounds `(1, n-1)`;
-  open variants (`TSP`/`ATSP`/`OVRP`) -> `is_closed=False`, bounds `(0, n)`.
+  """WHAT: `constraints`, `return_to_depot`, `has_depot_endpoints`, and `resolve_route_bounds` per variant.
+  WHY: Operators read `context.constraints` and `context.has_depot_endpoints` without device syncs.
+  EXPECTED: closed VRP (`CVRP`/`DCVRP`) -> `has_depot_endpoints=True`, bounds `(1, n-1)`;
+  open variants (`TSP`/`ATSP`/`OVRP`) -> `has_depot_endpoints=False`, bounds `(0, n)`.
   """
   problem = _make_variant(problem_type)
   context = ProblemContext(problem, xp=np, seed=42)
 
   assert context.constraints is problem.constraints
   assert context.return_to_depot is expected_return
-  assert context.is_closed is expected_closed
+  assert context.has_depot_endpoints is expected_closed
   assert resolve_route_bounds(DIMENSION, context=context) == expected_bounds
 
 
 def test_open_tsp_exposes_return_to_depot_false() -> None:
   """WHAT: `ProblemContext` wrapping an Open TSP (`TSP` with `return_to_depot=False`).
   WHY: `DP17-1` supports Open TSP via `VRPConstraints(return_to_depot=False)`.
-  EXPECTED: `return_to_depot=False`, `is_closed=False`, `demands=None`.
+  EXPECTED: `return_to_depot=False`, `has_depot_endpoints=False`, `demands=None`.
   """
   problem = _make_variant("TSP", constraints=VRPConstraints(return_to_depot=False))
   context = ProblemContext(problem, xp=np, seed=7)
 
   assert context.return_to_depot is False
-  assert context.is_closed is False
+  assert context.has_depot_endpoints is False
   assert context.get_cpu_demands() is None
 
 

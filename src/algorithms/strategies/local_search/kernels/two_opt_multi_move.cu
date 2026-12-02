@@ -45,7 +45,7 @@ extern "C" __global__ void two_opt_multi_move_batch_kernel(
     const int dist_stride,             // Distance matrix row stride / problem dimension
     const int population_size,
     const int edge_type_code,           // `GpuEdgeTypeCode` for the coordinate mode
-    const int is_closed,                // 1 = closed depot-bounded route [0, ..., 0] (j <= n - 2)
+    const int has_depot_endpoints_flag, // 1 = depot-bounded route [0, ..., 0] (j <= n - 2)
     const int is_cyclic,                // 1 = cyclic wrap-around edge (tour[n - 1], tour[0])
     const int fixed_start,              // 1 = tour[0] is fixed (no prefix reversal i == -1)
     const int tour_tile_size,           // 0 = full-tour shared memory, else tile width (2048)
@@ -64,17 +64,17 @@ extern "C" __global__ void two_opt_multi_move_batch_kernel(
     extern __shared__ int shared_mem[];
     const bool tiled = tour_tile_size > 0;
     const bool use_matrix = distances != nullptr;
-    const bool closed = is_closed != 0;
-    const bool cyclic = !closed && (is_cyclic != 0);
-    const bool allow_prefix = !closed && !cyclic && (fixed_start == 0);
+    const bool has_depot_endpoints = has_depot_endpoints_flag != 0;
+    const bool cyclic = !has_depot_endpoints && (is_cyclic != 0);
+    const bool allow_prefix = !has_depot_endpoints && !cyclic && (fixed_start == 0);
     // Candidate mode never caches the tour: the `j` scan becomes `Theta(n * k)` over
     // `pos[candidates[tour[i] * cand_k + r]]`, which needs global-memory tour reads
-    // (`DP10-20`). Disabled when tiled, closed, or non-cyclic (`BUG-107`).
-    const bool use_candidates = !tiled && !closed && cyclic && candidates != nullptr && cand_k > 0 && positions != nullptr;
+    // (`DP10-20`). Disabled when tiled, depot-bounded, or non-cyclic (`BUG-107`).
+    const bool use_candidates = TWO_OPT_CANDIDATES_ALLOWED && !tiled && !has_depot_endpoints && cyclic && candidates != nullptr && cand_k > 0 && positions != nullptr;
 
     const int i_start = allow_prefix ? -1 : 0;
-    const int i_end = closed ? (n - 3) : (n - 2);
-    const int j_end = closed ? (n - 1) : n;
+    const int i_end = has_depot_endpoints ? (n - 3) : (n - 2);
+    const int j_end = has_depot_endpoints ? (n - 1) : n;
 
     int *s_tour = shared_mem;                                         // [n] or [tour_tile_size + 1]
     // Candidate mode never caches the tour, so its counters start at the first slot and
@@ -94,6 +94,14 @@ extern "C" __global__ void two_opt_multi_move_batch_kernel(
         }
         __syncthreads();
     }
+
+#ifdef TWO_OPT_DIRECTED
+    // Directed build (`DP18-9`): `positions` is the per-route `G` buffer; `s_deltas` is idle
+    // scratch until the initialisation below. `directed_flip_prefix_build` ends in a barrier.
+    int *g_prefix = positions + (route_id * n);
+    directed_flip_prefix_build(
+        tour, g_prefix, n, distances, coords, dist_stride, edge_type_code, use_matrix, s_deltas, tid, block_size);
+#endif
 
     s_deltas[tid] = 0;
     s_swap_i[tid] = -1;
@@ -158,14 +166,15 @@ extern "C" __global__ void two_opt_multi_move_batch_kernel(
             for (int j = i + 2; j < j_end; ++j)
             {
                 int d = (j + 1 < n) ? s_tour[j + 1] : s_tour[0];
-                if (!((cyclic && i == 0 && j == n - 1) || (i == -1 && j == n - 1)))
+                if (!TWO_OPT_SKIP_IDENTITY(cyclic, i, j, n))
                 {
                     two_opt_consider(
                         i, j,
                         two_opt_delta_topology(
-                            i, j, n, closed, cyclic,
+                            i, j, n, has_depot_endpoints, cyclic,
                             a, b, d_ab, c, d, row_a, row_b, distances, coords, dist_stride, edge_type_code,
-                            use_matrix),
+                            use_matrix) +
+                            TWO_OPT_FLIP(g_prefix, i, j),
                         s_deltas, s_swap_i, s_swap_j, tid);
                 }
                 c = d;
@@ -228,14 +237,15 @@ extern "C" __global__ void two_opt_multi_move_batch_kernel(
                     for (int j = j_begin; j < window_end; ++j)
                     {
                         int d = s_tour[j - window_start + 1];
-                        if (!((cyclic && row == 0 && j == n - 1) || (row == -1 && j == n - 1)))
+                        if (!TWO_OPT_SKIP_IDENTITY(cyclic, row, j, n))
                         {
                             two_opt_consider(
                                 row, j,
                                 two_opt_delta_topology(
-                                    row, j, n, closed, cyclic,
+                                    row, j, n, has_depot_endpoints, cyclic,
                                     a, b, d_ab, c, d, row_a, row_b, distances, coords, dist_stride, edge_type_code,
-                                    use_matrix),
+                                    use_matrix) +
+                                    TWO_OPT_FLIP(g_prefix, row, j),
                                 s_deltas, s_swap_i, s_swap_j, tid);
                         }
                         c = d;
@@ -305,29 +315,11 @@ extern "C" __global__ void two_opt_multi_move_batch_kernel(
         // [seg_start, seg_end] = [swap_i + 1, swap_j].
         const int seg_start = s_move_start;
         const int seg_end = s_move_end;
-        const int num_swaps = (seg_end - seg_start + 1) / 2;
 
-        // Cooperative reversal: pair `k` swaps (seg_start + k, seg_end - k), and the
-        // pairs are mutually disjoint, so every thread writes a distinct slot.
-        if (use_candidates)
-        {
-            // Candidate mode never cached the tour: edit global memory directly.
-            for (int k = tid; k < num_swaps; k += block_size)
-            {
-                const int tmp = tour[seg_start + k];
-                tour[seg_start + k] = tour[seg_end - k];
-                tour[seg_end - k] = tmp;
-            }
-        }
-        else
-        {
-            for (int k = tid; k < num_swaps; k += block_size)
-            {
-                const int tmp = TOUR_AT(seg_start + k);
-                TOUR_SET(seg_start + k, TOUR_AT(seg_end - k));
-                TOUR_SET(seg_end - k, tmp);
-            }
-        }
+        // Cooperative reversal of the whole block. Candidate mode never cached the tour
+        // (empty window `0 > -1`), so the helper edits global memory directly there.
+        two_opt_reverse_segment(
+            tour, s_tour, tiled || use_candidates, tile_start, tile_end, seg_start, seg_end, tid, block_size);
         __syncthreads();
 
         // A reversal only permutes positions inside [seg_start, seg_end], so a candidate

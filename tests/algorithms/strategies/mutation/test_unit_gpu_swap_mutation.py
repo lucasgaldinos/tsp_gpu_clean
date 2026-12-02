@@ -118,7 +118,7 @@ def test_gpu_swap_mutation_single_1d_route() -> None:
 def test_gpu_swap_mutation_closed_depot_routes_match_cpu() -> None:
   """WHAT: Mutate depot-bounded `[0, ..., 0]` batches on both backends.
 
-  WHY: `resolve_route_bounds` must preserve the depots of closed routes while an
+  WHY: `resolve_route_bounds` must preserve the depots of depot-bounded routes while an
   open TSP permutation is free to move positions `0` and `n - 1` (`BUG-28`).
 
   EXPECTED: bit-identical offspring, both endpoints still at the depot.
@@ -154,9 +154,7 @@ def test_gpu_swap_mutation_candidate_k_matches_cpu(berlin52_problem: Problem) ->
   """
   cp = _cupy()
   base = np.arange(berlin52_problem.dimension, dtype=np.int32)
-  population = np.stack(
-    [np.random.default_rng(900 + row).permutation(base) for row in range(8)]
-  ).astype(np.int32)
+  population = np.stack([np.random.default_rng(900 + row).permutation(base) for row in range(8)]).astype(np.int32)
 
   cpu_mutated = MutationCPUPermSwap(seed=6, candidate_k=10).mutate_batch(
     population.copy(), mutation_rate=1.0, context=ProblemContext(berlin52_problem, xp=np, seed=13)

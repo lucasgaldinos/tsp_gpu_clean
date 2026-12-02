@@ -31,7 +31,7 @@ References:
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, override
 
 import numpy as np
 
@@ -40,14 +40,17 @@ from protocols.backend import require_gpu
 from utils.gpu_helpers import load_kernel, prev_power_of_2
 from utils.phase_timer import time_strategy
 from utils.route_helpers import (
+  candidate_lists_admissible,
   ensure_routes_batch,
   inverse_positions,
   is_gpu_array,
+  resolve_route_topology,
   restore_routes_shape,
   to_cpu_batch,
 )
 
 from ..base import StrategyBase
+from .directed_helpers import directed_flip_prefix, reject_atsp, require_full_cyclic_tour
 from .gpu_base import BaseLocalSearchGPU
 
 if TYPE_CHECKING:
@@ -94,26 +97,6 @@ def _shared_mem_bytes(block_size: int, n: int, tile_size: int, use_candidates: b
   return (block_size * 3 + tour_ints) * 4
 
 
-def _resolve_topology(context: ProblemContext) -> tuple[bool, bool, bool]:
-  """Return `(is_closed, is_cyclic, fixed_start)` from `context` metadata.
-
-  - `is_closed`: `True` for closed depot-bounded VRP sub-routes `[0, ..., 0]`
-    (`context.is_closed`), where both endpoints `0` and `n - 1` stay fixed.
-  - `is_cyclic`: `True` when the route closes with a wrap-around edge
-    `(tour[n - 1], tour[0])` (`not is_closed` and `return_to_depot`).
-  - `fixed_start`: `True` when `tour[0]` is a fixed depot or cycle anchor
-    (`is_closed`, `is_cyclic`, or `problem_type in {"CVRP", "OVRP", "DCVRP"}`).
-  """
-  is_closed: bool = bool(getattr(context, "is_closed", False))
-  return_to_depot: bool = bool(getattr(context, "return_to_depot", True))
-  has_depot: bool = str(context.problem.problem_type) in {"CVRP", "OVRP", "DCVRP"}
-  if is_closed:
-    return True, False, True
-  is_cyclic: bool = return_to_depot
-  fixed_start: bool = is_cyclic or has_depot
-  return False, is_cyclic, fixed_start
-
-
 def _resolve_candidates(
   context: ProblemContext,
   tour: np.ndarray,
@@ -121,7 +104,7 @@ def _resolve_candidates(
 ) -> np.ndarray | None:
   """Return the `(n, k_eff)` candidate table for `candidate_k`, or `None` to disable.
 
-  `None` (the default) keeps the classic exhaustive scan. Non-positive `k`, closed or
+  `None` (the default) keeps the classic exhaustive scan. Non-positive `k`, depot-bounded or
   non-cyclic topologies, sub-routes whose length differs from `context.dimension`, or
   routes holding node ids outside the candidate table fall back to the exhaustive scan
   (`BUG-107`).
@@ -136,11 +119,8 @@ def _resolve_candidates(
   """
   if candidate_k is None or candidate_k <= 0:
     return None
-  is_closed, is_cyclic, _ = _resolve_topology(context)
-  if is_closed or not is_cyclic or str(context.problem.problem_type) in {"CVRP", "OVRP", "DCVRP"}:
-    return None
   route_len = int(tour.shape[-1]) if tour.ndim >= 1 and tour.size > 0 else 0
-  if route_len != context.dimension:
+  if not candidate_lists_admissible(context, route_len):
     return None
   candidates = context.get_cpu_candidate_list(candidate_k)
   largest_node = int(tour.max()) if tour.size else -1
@@ -158,29 +138,32 @@ _PAIR_BLOCK: int = 1 << 18
 @lru_cache(maxsize=8)
 def _exhaustive_pairs(
   n: int,
-  is_closed: bool = False,
+  has_depot_endpoints: bool = False,
   is_cyclic: bool = True,
   fixed_start: bool = True,
+  keep_full_reversal: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
   """Return the exhaustive 2-opt pair set `(i, j)` in ascending scan order.
 
   Each pair `(i, j)` reverses `tour[i + 1 : j + 1]`:
 
-  - **Cyclic tour** (`is_closed=False, is_cyclic=True`): `0 <= i < j <= n - 1`
+  - **Cyclic tour** (`has_depot_endpoints=False, is_cyclic=True`): `0 <= i < j <= n - 1`
     with `j >= i + 2`, excluding `(0, n - 1)` whose reversal `tour[1:n]` is the
-    identity move.
-  - **Closed depot-bounded route** (`is_closed=True`): `0 <= i < j <= n - 2`
+    identity move on a symmetric matrix. `keep_full_reversal=True` keeps it: on a directed
+    matrix the same cycle read backwards is a different tour (`DP18-9`).
+  - **Depot-bounded route** (`has_depot_endpoints=True`): `0 <= i < j <= n - 2`
     with `j >= i + 2`, keeping both `tour[0]` and `tour[n - 1]` fixed (`BUG-107`).
-  - **Open path** (`is_closed=False, is_cyclic=False`): allows `j == n - 1`
+  - **Open path** (`has_depot_endpoints=False, is_cyclic=False`): allows `j == n - 1`
     including `(0, n - 1)` because there is no closing edge `(tour[n - 1], tour[0])`;
     when `fixed_start=False` (Open TSP), also prepends prefix reversals
     `i == -1` for `1 <= j <= n - 2` (`tour[0 : j + 1]`).
 
   Args:
       n: Route length.
-      is_closed: True for depot-bounded `[0, ..., 0]` routes.
+      has_depot_endpoints: True for depot-bounded `[0, ..., 0]` routes.
       is_cyclic: True for closed-loop tours with wrap-around edge `(n - 1, 0)`.
       fixed_start: True when `tour[0]` cannot move (depot or cycle anchor).
+      keep_full_reversal: Keep the cyclic pair `(0, n - 1)` (directed neighbourhood).
 
   Returns:
       `(i_idx, j_idx)` `int32` arrays aligned by position.
@@ -188,10 +171,12 @@ def _exhaustive_pairs(
   i_raw, j_raw = np.triu_indices(n, k=2)
   i_idx: np.ndarray = i_raw.astype(np.int32, copy=False)
   j_idx: np.ndarray = j_raw.astype(np.int32, copy=False)
-  if is_closed:
+  if has_depot_endpoints:
     keep: np.ndarray = j_idx < n - 1
     return i_idx[keep], j_idx[keep]
   if is_cyclic:
+    if keep_full_reversal:
+      return i_idx, j_idx
     keep = ~((i_idx == 0) & (j_idx == n - 1))
     return i_idx[keep], j_idx[keep]
   if fixed_start:
@@ -209,14 +194,17 @@ def _pair_deltas(
   i_idx: np.ndarray,
   j_idx: np.ndarray,
   *,
-  is_closed: bool = False,
+  has_depot_endpoints: bool = False,
   is_cyclic: bool = True,
+  prefix: np.ndarray | None = None,
 ) -> np.ndarray:
   """Return the `int64` gain of reversing `tour[i + 1 : j + 1]` for each pair.
 
   For interior and cyclic moves the reversal replaces edges `(a, b)` and `(c, d)`
   with `(a, c)` and `(b, d)`, giving `d(a, c) + d(b, d) - d(a, b) - d(c, d)`.
-  On open paths (`not is_closed and not is_cyclic`), prefix moves (`i == -1`)
+  When `prefix` (`directed_flip_prefix`) is given, the arcs are directed and the cost of
+  flipping the arcs inside the segment, `G[j] - G[i + 1]`, is added (`DP18-9`).
+  On open paths (`not has_depot_endpoints and not is_cyclic`), prefix moves (`i == -1`)
   replace `(c, d)` with `(tour[0], d)` and suffix moves (`j == n - 1`) replace
   `(a, b)` with `(a, c)` (`BUG-107`). Arithmetic is widened to `int64` before
   summing so edge sums near the TSPLIB ceiling cannot overflow `int32`.
@@ -228,13 +216,14 @@ def _pair_deltas(
       distances: `(dist_stride, dist_stride)` `int32` distance matrix.
       i_idx: Positions of the first break point, `(p,)`.
       j_idx: Positions of the second break point, `(p,)`.
-      is_closed: True for closed depot-bounded `[0, ..., 0]` routes.
+      has_depot_endpoints: True for depot-bounded `[0, ..., 0]` routes.
       is_cyclic: True for cyclic tours with wrap-around edge `(n - 1, 0)`.
+      prefix: Flip-cost vector `G` of the directed (`ATSP`) scan, `None` when symmetric.
 
   Returns:
       `int64` array `(p,)` of gains, aligned with `i_idx` and `j_idx`.
   """
-  if is_closed or is_cyclic:
+  if has_depot_endpoints or is_cyclic:
     a: np.ndarray = tour[i_idx]
     b: np.ndarray = next_node[i_idx]
     c: np.ndarray = tour[j_idx]
@@ -242,6 +231,8 @@ def _pair_deltas(
     d_ac: np.ndarray = np.asarray(distances[a, c], dtype=np.int64)
     d_bd: np.ndarray = np.asarray(distances[b, d], dtype=np.int64)
     gain: np.ndarray = d_ac + d_bd - edge_costs[i_idx] - edge_costs[j_idx]
+    if prefix is not None:
+      gain = gain + prefix[j_idx] - prefix[i_idx + 1]
     return gain
 
   n: int = tour.size
@@ -274,7 +265,13 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
     (Johnson & McGeoch, 1997).
   - `"multi_move"`: every mutually disjoint improving move per pass
     (Rocki & Suda, 2013), the deterministic CPU reference for the GPU multi-move kernel.
+
+  The deltas assume `d(u, v) == d(v, u)`, so an `ATSP` context raises `ValueError`
+  (`BUG-140`); [two_opt.py::LocalSearchCPUTourTwoOptAsymmetric](./two_opt.py) prices directed arcs.
   """
+
+  #: Directed (`ATSP`) pricing: arcs keep their direction and the flip cost `G` is added.
+  _DIRECTED: ClassVar[bool] = False
 
   def __init__(
     self,
@@ -300,13 +297,29 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
     self.max_iterations: int = max_iterations
     self.candidate_k: int | None = candidate_k
 
+  def _validate_context(self, context: ProblemContext) -> None:
+    """Reject `ATSP`: the symmetric deltas misprice directed arcs (`BUG-140`).
+
+    The declared `problem_type` decides, never the matrix values: a matrix that happens
+    to be symmetric still belongs to an asymmetric problem family.
+    """
+    reject_atsp(context, type(self).__name__)
+
+  def _candidate_table(self, context: ProblemContext, batch: np.ndarray) -> np.ndarray | None:
+    """Return the `N_k` table for `candidate_k`, or `None` for the exhaustive scan."""
+    return _resolve_candidates(context, batch, self.candidate_k)
+
+  def _flip_prefix(self, tour: np.ndarray, distances: np.ndarray) -> np.ndarray | None:
+    """Return the directed flip-cost vector `G`, or `None` when the matrix is symmetric by contract."""
+    return None
+
   def _pair_blocks(
     self,
     tour: np.ndarray,
     positions: np.ndarray | None,
     candidates: np.ndarray | None,
     *,
-    is_closed: bool = False,
+    has_depot_endpoints: bool = False,
     is_cyclic: bool = True,
     fixed_start: bool = True,
   ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
@@ -327,7 +340,7 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
         tour: Current tour, `(n,)` node ids.
         positions: `inverse_positions(tour)` in candidate mode, `None` otherwise.
         candidates: `(n, k_eff)` nearest-neighbour table, or `None`.
-        is_closed: True for depot-bounded `[0, ..., 0]` routes.
+        has_depot_endpoints: True for depot-bounded `[0, ..., 0]` routes.
         is_cyclic: True for closed-loop tours with wrap-around edge `(n - 1, 0)`.
         fixed_start: True when `tour[0]` is fixed.
 
@@ -336,7 +349,13 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
     """
     n: int = len(tour)
     if candidates is None or positions is None:
-      i_all, j_all = _exhaustive_pairs(n, is_closed=is_closed, is_cyclic=is_cyclic, fixed_start=fixed_start)
+      i_all, j_all = _exhaustive_pairs(
+        n,
+        has_depot_endpoints=has_depot_endpoints,
+        is_cyclic=is_cyclic,
+        fixed_start=fixed_start,
+        keep_full_reversal=self._DIRECTED,
+      )
       for start in range(0, i_all.size, _PAIR_BLOCK):
         yield (
           i_all[start : start + _PAIR_BLOCK],
@@ -371,17 +390,18 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
     tour: np.ndarray,
     distances: np.ndarray,
     candidates: np.ndarray | None,
-  ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
-    """Return `(next_node, edge_costs, positions)` shared by one scan pass.
+  ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None, np.ndarray | None]:
+    """Return `(next_node, edge_costs, positions, prefix)` shared by one scan pass.
 
     Recomputing the retired-edge vector costs `O(n)` per pass, but it replaces the
     `2 n^2` matrix gathers a sequential scan performs, which is the difference this
-    vectorisation buys.
+    vectorisation buys. `prefix` is the directed flip vector `G` (`None` when symmetric),
+    rebuilt in `O(n)` for the same reason.
     """
     next_node: np.ndarray = np.roll(tour, -1)
     edge_costs: np.ndarray = distances[tour, next_node].astype(np.int64)
     positions: np.ndarray | None = inverse_positions(tour) if candidates is not None else None
-    return next_node, edge_costs, positions
+    return next_node, edge_costs, positions, self._flip_prefix(tour, distances)
 
   def _step_best(
     self,
@@ -389,7 +409,7 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
     distances: np.ndarray,
     candidates: np.ndarray | None,
     *,
-    is_closed: bool = False,
+    has_depot_endpoints: bool = False,
     is_cyclic: bool = True,
     fixed_start: bool = True,
   ) -> bool:
@@ -402,7 +422,7 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
     n: int = len(tour)
     if n < 4:
       return False
-    next_node, edge_costs, positions = self._scan_context(tour, distances, candidates)
+    next_node, edge_costs, positions, prefix = self._scan_context(tour, distances, candidates)
 
     best_delta: int = 0
     best_i: int = -1
@@ -411,7 +431,7 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
       tour,
       positions,
       candidates,
-      is_closed=is_closed,
+      has_depot_endpoints=has_depot_endpoints,
       is_cyclic=is_cyclic,
       fixed_start=fixed_start,
     ):
@@ -424,8 +444,9 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
         distances,
         i_idx,
         j_idx,
-        is_closed=is_closed,
+        has_depot_endpoints=has_depot_endpoints,
         is_cyclic=is_cyclic,
+        prefix=prefix,
       )
       pos: int = int(np.argmin(deltas))
       gain: int = int(deltas[pos])
@@ -445,7 +466,7 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
     distances: np.ndarray,
     candidates: np.ndarray | None,
     *,
-    is_closed: bool = False,
+    has_depot_endpoints: bool = False,
     is_cyclic: bool = True,
     fixed_start: bool = True,
   ) -> bool:
@@ -453,13 +474,13 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
     n: int = len(tour)
     if n < 4:
       return False
-    next_node, edge_costs, positions = self._scan_context(tour, distances, candidates)
+    next_node, edge_costs, positions, prefix = self._scan_context(tour, distances, candidates)
 
     for i_idx, j_idx in self._pair_blocks(
       tour,
       positions,
       candidates,
-      is_closed=is_closed,
+      has_depot_endpoints=has_depot_endpoints,
       is_cyclic=is_cyclic,
       fixed_start=fixed_start,
     ):
@@ -473,8 +494,9 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
           distances,
           i_idx,
           j_idx,
-          is_closed=is_closed,
+          has_depot_endpoints=has_depot_endpoints,
           is_cyclic=is_cyclic,
+          prefix=prefix,
         )
         < 0
       )
@@ -494,7 +516,7 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
     distances: np.ndarray,
     candidates: np.ndarray | None,
     *,
-    is_closed: bool = False,
+    has_depot_endpoints: bool = False,
     is_cyclic: bool = True,
     fixed_start: bool = True,
   ) -> bool:
@@ -510,7 +532,7 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
     n: int = len(tour)
     if n < 4:
       return False
-    next_node, edge_costs, positions = self._scan_context(tour, distances, candidates)
+    next_node, edge_costs, positions, prefix = self._scan_context(tour, distances, candidates)
 
     gains: list[np.ndarray] = []
     starts: list[np.ndarray] = []
@@ -519,7 +541,7 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
       tour,
       positions,
       candidates,
-      is_closed=is_closed,
+      has_depot_endpoints=has_depot_endpoints,
       is_cyclic=is_cyclic,
       fixed_start=fixed_start,
     ):
@@ -532,8 +554,9 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
         distances,
         i_idx,
         j_idx,
-        is_closed=is_closed,
+        has_depot_endpoints=has_depot_endpoints,
         is_cyclic=is_cyclic,
+        prefix=prefix,
       )
       improving: np.ndarray = deltas < 0
       if not bool(improving.any()):
@@ -568,7 +591,7 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
     distances: np.ndarray,
     candidates: np.ndarray | None,
     *,
-    is_closed: bool = False,
+    has_depot_endpoints: bool = False,
     is_cyclic: bool = True,
     fixed_start: bool = True,
   ) -> np.ndarray:
@@ -587,7 +610,7 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
         improved,
         distances,
         candidates,
-        is_closed=is_closed,
+        has_depot_endpoints=has_depot_endpoints,
         is_cyclic=is_cyclic,
         fixed_start=fixed_start,
       ):
@@ -595,37 +618,89 @@ class LocalSearchCPUTourTwoOpt(StrategyBase, LocalSearchStrategy):
     return improved
 
   def improve(self, route: Route, context: ProblemContext) -> Route:
-    """Improve a single 1D route `(n_cities,)` using CPU 2-opt."""
+    """Improve a single 1D route `(n_cities,)` using CPU 2-opt.
+
+    Raises:
+        ValueError: When the context declares `ATSP` (symmetric class) or a topology the
+            class does not support (Asymmetric class).
+    """
+    self._validate_context(context)
     distances = context.get_cpu_distances()
     route_np = np.asarray(route, dtype=np.int32)
-    is_closed, is_cyclic, fixed_start = _resolve_topology(context)
+    has_depot_endpoints, is_cyclic, fixed_start = resolve_route_topology(context)
     return self._refine(
       route_np,
       distances,
-      _resolve_candidates(context, route_np, self.candidate_k),
-      is_closed=is_closed,
+      self._candidate_table(context, route_np),
+      has_depot_endpoints=has_depot_endpoints,
       is_cyclic=is_cyclic,
       fixed_start=fixed_start,
     )
 
   @time_strategy
   def improve_batch(self, routes: RouteOrRoutes, context: ProblemContext) -> RouteOrRoutes:
-    """Improve a 1D route `(n_cities,)` or 2D batch `(N, n_cities)` using CPU 2-opt."""
+    """Improve a 1D route `(n_cities,)` or 2D batch `(N, n_cities)` using CPU 2-opt.
+
+    Raises:
+        ValueError: When the context declares `ATSP` (symmetric class) or a topology the
+            class does not support (Asymmetric class).
+    """
+    self._validate_context(context)
     batch_np, was_1d, was_gpu = to_cpu_batch(routes)
     distances = context.get_cpu_distances()
-    candidates = _resolve_candidates(context, batch_np, self.candidate_k)
-    is_closed, is_cyclic, fixed_start = _resolve_topology(context)
+    candidates = self._candidate_table(context, batch_np)
+    has_depot_endpoints, is_cyclic, fixed_start = resolve_route_topology(context)
     improved: np.ndarray = np.empty_like(batch_np, dtype=np.int32)
     for idx in range(len(batch_np)):
       improved[idx] = self._refine(
         batch_np[idx],
         distances,
         candidates,
-        is_closed=is_closed,
+        has_depot_endpoints=has_depot_endpoints,
         is_cyclic=is_cyclic,
         fixed_start=fixed_start,
       )
     return restore_routes_shape(improved, was_1d, to_gpu=was_gpu)
+
+
+class LocalSearchCPUTourTwoOptAsymmetric(LocalSearchCPUTourTwoOpt):
+  """
+  CPU 2-opt with directed deltas for `ATSP` (`DP18-9`, `BUG-140`); also accepts `TSP`.
+
+  Reversing `tour[p + 1 : q + 1]` removes the arcs `t_p -> t_{p+1}` and `t_q -> t_{q+1}`,
+  adds `t_p -> t_q` and `t_{p+1} -> t_{q+1}`, and flips every arc inside the segment. The
+  flip costs `G_q - G_{p+1}` with the prefix vector of
+  [directed_helpers.py::directed_flip_prefix](./directed_helpers.py), rebuilt each pass in `O(n)`. On a
+  symmetric matrix `G` is zero and the class returns the same tours as
+  [two_opt.py::LocalSearchCPUTourTwoOpt](./two_opt.py).
+
+  Scope:
+
+  - Only full cyclic tours are accepted; an open path or a depot-bounded route raises
+    `ValueError`.
+  - The pair `(0, n - 1)` is scanned: reversing `tour[1:n]` reads the same cycle backwards,
+    which on a directed matrix is a different tour (it is the identity only when symmetric).
+  - `candidate_k` is accepted but ignored: the scan is always exhaustive, as for an open
+    path. Directed pruning would need an outgoing and an incoming candidate list per node,
+    a separate measured task, and `candidate_lists_admissible` is shared with the mutations.
+  """
+
+  _DIRECTED: ClassVar[bool] = True
+
+  @override
+  def _validate_context(self, context: ProblemContext) -> None:
+    """Accept `TSP` and `ATSP` full cyclic tours only."""
+    require_full_cyclic_tour(context, type(self).__name__)
+
+  @override
+  def _candidate_table(self, context: ProblemContext, batch: np.ndarray) -> np.ndarray | None:
+    """Always the exhaustive scan: directed candidate lists are not implemented."""
+    return None
+
+  @override
+  def _flip_prefix(self, tour: np.ndarray, distances: np.ndarray) -> np.ndarray | None:
+    """Return `G` of `tour` for the directed gain."""
+    return directed_flip_prefix(tour, distances)
 
 
 class LocalSearchGPUTourTwoOpt(BaseLocalSearchGPU):
@@ -653,7 +728,15 @@ class LocalSearchGPUTourTwoOpt(BaseLocalSearchGPU):
   instead of O(n^2); the CPU reference scans every pair and therefore exposes all
   improving moves of the pass, so GPU and CPU `multi_move` converge in the same
   direction but not necessarily through the same intermediate tours.
+
+  The deltas assume `d(u, v) == d(v, u)`, so an `ATSP` context raises `ValueError`
+  (`BUG-140`); [two_opt.py::LocalSearchGPUTourTwoOptAsymmetric](./two_opt.py) prices directed arcs.
   """
+
+  #: Directed (`ATSP`) pricing: kernels are compiled with `-DTWO_OPT_DIRECTED=1`.
+  _DIRECTED: ClassVar[bool] = False
+  #: Extra NVRTC options of the kernel specialisation; empty keeps the symmetric binary.
+  _KERNEL_OPTIONS: ClassVar[tuple[str, ...]] = ()
 
   def __init__(
     self,
@@ -696,8 +779,12 @@ class LocalSearchGPUTourTwoOpt(BaseLocalSearchGPU):
     """Lazily compile and return the CUDA kernel selected by `mode`."""
     if self._kernel is None:
       source, entry_point = _GPU_KERNELS[self.mode]
-      self._kernel = load_kernel(source, entry_point, __file__)
+      self._kernel = load_kernel(source, entry_point, __file__, extra_options=self._KERNEL_OPTIONS)
     return self._kernel
+
+  def _validate_context(self, context: ProblemContext) -> None:
+    """Reject `ATSP`: the symmetric deltas misprice directed arcs (`BUG-140`)."""
+    reject_atsp(context, type(self).__name__)
 
   def _warmup_impl(self, context: ProblemContext) -> None:
     """Compile the selected kernel and launch it once on a valid permutation (`BUG-24`, `BUG-25`)."""
@@ -713,11 +800,12 @@ class LocalSearchGPUTourTwoOpt(BaseLocalSearchGPU):
 
     The kernel builds the inverse map `pos[tour[idx]] = idx` in a `(batch, n)` buffer
     and indexes it by node id, so it needs a dense `0..n-1` cyclic permutation.
-    Closed depot-bounded routes, non-cyclic open paths, VRP variants, and batches
+    Depot-bounded routes, non-cyclic open paths, VRP variants, and batches
     whose route width differs from `context.dimension` keep the exhaustive scan
     (`BUG-107`).
 
-    The decision is taken from host metadata only — topology, `problem_type`,
+    The decision is taken from host metadata only — the topology flags of
+    [route_helpers.py::candidate_lists_admissible](../../../utils/route_helpers.py),
     `dimension` and the batch width — so the hot path never calls `int(tour.max())`
     on a GPU array, which used to force one D2H synchronization per generation (`BUG-27`).
     """
@@ -728,12 +816,7 @@ class LocalSearchGPUTourTwoOpt(BaseLocalSearchGPU):
       # streams the tour through shared memory, so the `positions` scratch would
       # compete with the window for the 48 KB budget for no throughput gain.
       return False
-    is_closed, is_cyclic, _ = _resolve_topology(context)
-    if is_closed or not is_cyclic:
-      return False
-    if str(context.problem.problem_type) in {"CVRP", "OVRP", "DCVRP"}:
-      return False
-    return n == context.dimension
+    return candidate_lists_admissible(context, n)
 
   def improve(self, route: Route, context: ProblemContext) -> Route:
     """Improve a single 1D route `(n_cities,)` through the selected GPU kernel family."""
@@ -752,6 +835,7 @@ class LocalSearchGPUTourTwoOpt(BaseLocalSearchGPU):
     # Resolve the device before touching the batch, so a machine without CUDA fails at
     # the entry point instead of after paying the host-side marshalling cost.
     require_gpu()
+    self._validate_context(context)
 
     if self.mode == "naive":
       return self._improve_naive(routes, context)
@@ -773,7 +857,7 @@ class LocalSearchGPUTourTwoOpt(BaseLocalSearchGPU):
     distances_gpu = cp.asarray(distances_cpu, dtype=cp.int32)
     self.h2d_bytes += int(distances_cpu.nbytes)
 
-    is_closed, is_cyclic, fixed_start = _resolve_topology(context)
+    has_depot_endpoints, is_cyclic, fixed_start = resolve_route_topology(context)
 
     # Candidate-list mode (`DP10-20`, `BUG-57`): bind the same context-owned `N_k` table
     # and charge the same upload as `_improve_grid`, so `naive` searches the same
@@ -786,6 +870,9 @@ class LocalSearchGPUTourTwoOpt(BaseLocalSearchGPU):
       candidate_count = int(d_candidates.shape[1])
       # Inverse map in VRAM, mirroring `_improve_grid`: keeping it in shared memory
       # would halve this kernel's capacity, which is already bounded by `s_tour`.
+      d_positions = cp.empty(n, dtype=cp.int32)
+    elif self._DIRECTED:
+      # Directed build: the `positions` argument carries the `G` buffer (`DP18-9`).
       d_positions = cp.empty(n, dtype=cp.int32)
 
     threads_per_block: int = prev_power_of_2(min(256, max(1, n - 2)), min_val=1, max_val=256)
@@ -809,7 +896,7 @@ class LocalSearchGPUTourTwoOpt(BaseLocalSearchGPU):
             distances_gpu,
             np.int32(n),
             np.int32(dist_stride),
-            np.int32(1 if is_closed else 0),
+            np.int32(1 if has_depot_endpoints else 0),
             np.int32(1 if is_cyclic else 0),
             np.int32(1 if fixed_start else 0),
             np.int32(0),
@@ -844,7 +931,7 @@ class LocalSearchGPUTourTwoOpt(BaseLocalSearchGPU):
       d_population = cp.asarray(batch_np, dtype=cp.int32)
       self.h2d_bytes += int(batch_np.nbytes)
 
-    is_closed, is_cyclic, fixed_start = _resolve_topology(context)
+    has_depot_endpoints, is_cyclic, fixed_start = resolve_route_topology(context)
     d_distances, d_coords, edge_type_code = self._resolve_distance_operands(context, int(context.dimension))
     dist_stride: int = int(context.dimension if isinstance(d_distances, int) else d_distances.shape[1])
     block_size: int = prev_power_of_2(min(self.threads_per_block, max(1, n - 2)), min_val=1, max_val=256)
@@ -859,6 +946,9 @@ class LocalSearchGPUTourTwoOpt(BaseLocalSearchGPU):
     if self._uses_candidates(context, n):
       d_candidates = self._resolve_candidate_table(context, int(self.candidate_k or 0))
       candidate_count = int(d_candidates.shape[1])
+      d_positions = cp.empty((batch_size, n), dtype=cp.int32)
+    elif self._DIRECTED:
+      # Directed build: the `positions` argument carries one `G` row per route (`DP18-9`).
       d_positions = cp.empty((batch_size, n), dtype=cp.int32)
 
     shared_mem: int = _shared_mem_bytes(block_size, n, tile_size, use_candidates=candidate_count > 0)
@@ -876,7 +966,7 @@ class LocalSearchGPUTourTwoOpt(BaseLocalSearchGPU):
           np.int32(dist_stride),
           np.int32(batch_size),
           np.int32(edge_type_code),
-          np.int32(1 if is_closed else 0),
+          np.int32(1 if has_depot_endpoints else 0),
           np.int32(1 if is_cyclic else 0),
           np.int32(1 if fixed_start else 0),
           np.int32(tile_size),
@@ -899,9 +989,52 @@ class LocalSearchGPUTourTwoOpt(BaseLocalSearchGPU):
     return restore_routes_shape(improved, was_1d)
 
 
+class LocalSearchGPUTourTwoOptAsymmetric(LocalSearchGPUTourTwoOpt):
+  """
+  GPU 2-opt with directed deltas for `ATSP` (`DP18-9`, `BUG-140`); also accepts `TSP`.
+
+  The same three kernel families as [two_opt.py::LocalSearchGPUTourTwoOpt](./two_opt.py), built
+  from the same `.cu` sources with `-DTWO_OPT_DIRECTED=1`: no kernel is duplicated and the
+  symmetric specialisation keeps its machine code. Each pass first builds the flip-cost
+  prefix `G` of every route with a block-parallel scan
+  ([directed_flip_prefix.cuh::directed_flip_prefix_build](./kernels/directed_flip_prefix.cuh)),
+  then adds `G_q - G_{p+1}` to the symmetric-looking delta, whose new arcs already follow the
+  travelled direction. On a symmetric matrix `G` is zero and the tours equal those of the
+  symmetric class.
+
+  Scope:
+
+  - Only full cyclic tours are accepted; an open path or a depot-bounded route raises
+    `ValueError`.
+  - The pair `(0, n - 1)` is scanned: reversing `tour[1:n]` is the identity only on a
+    symmetric matrix.
+  - `candidate_k` is accepted but ignored: the scan is always exhaustive, as for an open
+    path. Directed pruning would need an outgoing and an incoming candidate list per node,
+    a separate measured task, and `candidate_lists_admissible` is shared with the mutations.
+  - `G` is `int32` like every kernel delta, and `|G_x| <= cost(tour) + cost(reversed tour)`
+    because each prefix term is a difference of two arc costs: both directed tour costs must
+    stay below `2^30` or the prefix and the deltas can overflow.
+  """
+
+  _DIRECTED: ClassVar[bool] = True
+  _KERNEL_OPTIONS: ClassVar[tuple[str, ...]] = ("-DTWO_OPT_DIRECTED=1",)
+
+  @override
+  def _validate_context(self, context: ProblemContext) -> None:
+    """Accept `TSP` and `ATSP` full cyclic tours only."""
+    require_full_cyclic_tour(context, type(self).__name__)
+
+  @override
+  def _uses_candidates(self, context: ProblemContext, n: int) -> bool:
+    """Always the exhaustive scan: directed candidate lists are not implemented."""
+    return False
+
+
 __all__: list[str] = [
   "LocalSearchCPUTourTwoOpt",
+  "LocalSearchCPUTourTwoOptAsymmetric",
   "LocalSearchGPUTourTwoOpt",
+  "LocalSearchGPUTourTwoOptAsymmetric",
   "TwoOptCPUMode",
   "TwoOptGPUMode",
 ]

@@ -118,7 +118,7 @@ def test_gpu_inversion_mutation_single_1d_route() -> None:
 def test_gpu_inversion_mutation_closed_depot_routes_match_cpu() -> None:
   """WHAT: Invert depot-bounded `[0, ..., 0]` batches on both backends.
 
-  WHY: the shared `resolve_route_bounds` must keep both depots fixed for closed
+  WHY: the shared `resolve_route_bounds` must keep both depots fixed for depot-bounded
   routes while an open permutation may mutate positions `0` and `n - 1` (`BUG-28`).
 
   EXPECTED: bit-identical offspring, both endpoints still at the depot.

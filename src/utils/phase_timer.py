@@ -31,26 +31,26 @@ def _timed_call[**P, R](cp: Any, func: Callable[P, R], *args: P.args, **kwargs: 
   `end_evt.synchronize()` are outside any `try`, so an exception propagates
   immediately instead of replaying `func` on the CPU (`BUG-51` / `DP12-27`).
   """
-  events: tuple[Any, Any] | None = None
+  events: tuple[Any, Any, Any] | None = None
   if cp is not None:
     try:
       start_evt = cp.cuda.Event()
       end_evt = cp.cuda.Event()
       start_evt.record()
-      events = (start_evt, end_evt)
+      events = (cp, start_evt, end_evt)
     except Exception:
       events = None
 
-  if events is None:
+  if events is None or cp is None:
     t0: float = time.perf_counter()
     result: R = func(*args, **kwargs)
     return result, (time.perf_counter() - t0) * 1000.0
 
-  armed_start, armed_end = events
+  armed_cp, armed_start, armed_end = events
   result = func(*args, **kwargs)
   armed_end.record()
   armed_end.synchronize()
-  return result, float(cp.cuda.get_elapsed_time(armed_start, armed_end))
+  return result, float(armed_cp.cuda.get_elapsed_time(armed_start, armed_end))
 
 
 class PhaseTimer:

@@ -33,17 +33,17 @@ def _make_problem(name: str, problem_type: str, dimension: int) -> Problem:
   )
 
 
-def test_problem_context_is_closed_only_for_cvrp() -> None:
-  """WHAT: `ProblemContext.is_closed` per formulation.
+def test_problem_context_has_depot_endpoints_only_for_cvrp() -> None:
+  """WHAT: `ProblemContext.has_depot_endpoints` per formulation.
 
   WHY: crossover and mutation read this flag instead of syncing route endpoints
   from the device every generation (`DP11-19`).
 
   EXPECTED: True for CVRP, False for TSP and ATSP.
   """
-  assert ProblemContext(_make_problem("c", "CVRP", 8), xp=np).is_closed is True
-  assert ProblemContext(_make_problem("t", "TSP", 8), xp=np).is_closed is False
-  assert ProblemContext(_make_problem("a", "ATSP", 8), xp=np).is_closed is False
+  assert ProblemContext(_make_problem("c", "CVRP", 8), xp=np).has_depot_endpoints is True
+  assert ProblemContext(_make_problem("t", "TSP", 8), xp=np).has_depot_endpoints is False
+  assert ProblemContext(_make_problem("a", "ATSP", 8), xp=np).has_depot_endpoints is False
 
 
 def test_open_tsp_route_can_mutate_both_endpoints(berlin52_problem: Problem) -> None:
@@ -63,7 +63,7 @@ def test_open_tsp_route_can_mutate_both_endpoints(berlin52_problem: Problem) -> 
 def test_closed_depot_route_keeps_endpoints_even_under_tsp_context() -> None:
   """WHAT: Bounds of a depot-bounded `[0, ..., 0]` route under a TSP context.
 
-  WHY: unit tests and CVRP sub-routes pass closed tours with a TSP context; the
+  WHY: unit tests and CVRP sub-routes pass depot-bounded tours with a TSP context; the
   host endpoint probe must win so the depot delimiters stay fixed (`BUG-5`).
 
   EXPECTED: `(1, n - 1)` for `n > 2`, and `(1, n - 1)` for the degenerate `[0, 1, 0]`.
@@ -78,7 +78,7 @@ def test_closed_depot_route_keeps_endpoints_even_under_tsp_context() -> None:
 def test_cvrp_context_forces_depot_bounds_without_a_sample() -> None:
   """WHAT: Bounds resolution when only the context is available.
 
-  WHY: the GPU never inspects endpoints on the device, so `context.is_closed` must
+  WHY: the GPU never inspects endpoints on the device, so `context.has_depot_endpoints` must
   be sufficient (`BUG-24`).
 
   EXPECTED: CVRP -> `(1, n - 1)`; TSP -> `(0, n)`.
@@ -168,7 +168,7 @@ def test_distinct_pairs_is_stream_deterministic() -> None:
 def test_distinct_pairs_reject_degenerate_ranges() -> None:
   """WHAT: Ranges with fewer than two integers.
 
-  WHY: closed tours with `n == 3` have a single interior position; callers must
+  WHY: depot-bounded tours with `n == 3` have a single interior position; callers must
   guard, and the helper must fail loud instead of returning a self-pair.
 
   EXPECTED: `ValueError`.

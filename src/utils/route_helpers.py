@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 
+from data_models.problem import VRP_PROBLEM_TYPES
 from protocols.backend import cupy_backend, require_gpu
 
 if TYPE_CHECKING:
@@ -37,13 +38,13 @@ def resolve_route_bounds(
   Depot-bounded routes `[0, ..., 0]` must keep both endpoints, while open TSP
   permutations are free to mutate every position (`DP11-19`, `BUG-28`). The
   topology is read from the two endpoints when the sample lives on the host
-  (`O(1)`, no device transfer) and from `context.is_closed` when it lives on the
+  (`O(1)`, no device transfer) and from `context.has_depot_endpoints` when it lives on the
   device, so no generation pays a D2H sync or trusts a per-instance cache that a
   zero-filled warm-up batch can poison (`BUG-24`).
 
   Args:
       n: Route length.
-      context: Optional `ProblemContext`; its `is_closed` decides device samples.
+      context: Optional `ProblemContext`; its `has_depot_endpoints` decides device samples.
       route_sample: Optional route used to detect depot-bounded endpoints.
 
   Returns:
@@ -59,16 +60,78 @@ def resolve_route_bounds(
     # with depot `0` omitted, `DP17-2`). When it reaches here (either on GPU without a
     # host transfer or on CPU after the `sample[0] == sample[-1]` check above passed),
     # every position is a customer and must remain free to cross over and mutate.
-    if n == int(getattr(context, "dimension", -1)) - 1 and bool(getattr(context, "is_closed", False)):
+    if n == int(getattr(context, "dimension", -1)) - 1 and bool(getattr(context, "has_depot_endpoints", False)):
       return 0, n
-    return (1, n - 1) if bool(getattr(context, "is_closed", False)) else (0, n)
+    return (1, n - 1) if bool(getattr(context, "has_depot_endpoints", False)) else (0, n)
   if route_sample is not None:
     if is_gpu_array(route_sample):
       cp = require_gpu()
-      closed = n > 2 and int(cp.asnumpy(route_sample[0])) == int(cp.asnumpy(route_sample[-1]))
-      return (1, n - 1) if closed else (0, n)
+      has_depot_endpoints = n > 2 and int(cp.asnumpy(route_sample[0])) == int(cp.asnumpy(route_sample[-1]))
+      return (1, n - 1) if has_depot_endpoints else (0, n)
     return 0, n
   return 1, n - 1
+
+
+def resolve_route_topology(context: ProblemContext) -> tuple[bool, bool, bool]:
+  """Return `(has_depot_endpoints, is_cyclic, fixed_start)` for the routes a local search receives.
+
+  Every tour-shaped local search (2-opt, 3-opt) must decide which positions may move and
+  whether a wrap-around edge exists. Deriving that from context metadata in one place
+  keeps CPU and GPU operators from drifting apart, and replaces positional guesses on the
+  route values (`BUG-107`).
+
+  - `has_depot_endpoints`: `True` for depot-bounded sub-routes `[0, ..., 0]` (`context.has_depot_endpoints`),
+    where both endpoints `0` and `n - 1` stay fixed and no wrap-around edge exists.
+  - `is_cyclic`: `True` when the route closes with the edge `(tour[n - 1], tour[0])`
+    (`not has_depot_endpoints` and `return_to_depot`), i.e. a Hamiltonian cycle such as `TSP`.
+  - `fixed_start`: `True` when `tour[0]` cannot move: depot-bounded routes, cycles (the anchor
+    keeps rotations of the same cycle from counting as distinct moves) and open VRP paths,
+    whose first node is the depot. Only an open `TSP` path (`return_to_depot=False`
+    without a depot) has a free head, which enables prefix reversals.
+
+  `fixed_start` is the one flag that needs the problem family: an open path is
+  depot-anchored exactly for the VRP variants (`VRP_PROBLEM_TYPES`, the shared constant
+  also behind `ProblemContext.has_depot_endpoints`), and no other context metadata distinguishes
+  an open `OVRP` route from an open `TSP` path.
+
+  Args:
+      context: Problem context exposing `has_depot_endpoints`, `return_to_depot` and `problem`.
+
+  Returns:
+      `(has_depot_endpoints, is_cyclic, fixed_start)`.
+  """
+  has_depot_endpoints: bool = bool(getattr(context, "has_depot_endpoints", False))
+  if has_depot_endpoints:
+    return True, False, True
+  is_cyclic: bool = bool(getattr(context, "return_to_depot", True))
+  has_depot: bool = str(context.problem.problem_type) in VRP_PROBLEM_TYPES
+  return False, is_cyclic, is_cyclic or has_depot
+
+
+def candidate_lists_admissible(context: ProblemContext, route_width: int) -> bool:
+  """Return whether `candidate_k` neighbour pruning may be used for routes of `route_width`.
+
+  Candidate mode maps a neighbour node id to its tour position through an inverse
+  permutation, which is only a bijection on a dense `0..n - 1` cyclic tour. It is
+  therefore admissible when the topology is a Hamiltonian cycle (`is_cyclic`, not
+  `has_depot_endpoints`: open paths and depot-bounded sub-routes have fixed endpoints or no
+  wrap-around edge that the pruned scan models) and the route spans the whole instance
+  (`route_width == context.dimension`; a sub-route `[0, 5, 18, 0]` does not).
+
+  The decision uses host metadata only, so the hot path never reads a device array to
+  decide (`BUG-27`). Callers add their own backend limits (e.g. GPU shared-memory tiling).
+
+  Args:
+      context: Problem context owning the topology metadata and `dimension`.
+      route_width: Number of positions in each route of the batch.
+
+  Returns:
+      `True` when candidate-list pruning preserves the exhaustive neighbourhood semantics.
+  """
+  has_depot_endpoints, is_cyclic, _ = resolve_route_topology(context)
+  if has_depot_endpoints or not is_cyclic:
+    return False
+  return route_width == context.dimension
 
 
 def sample_distinct_pairs(

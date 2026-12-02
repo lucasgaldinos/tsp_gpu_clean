@@ -25,7 +25,7 @@ DEFAULT_VRP_LS_MAX_SHARED_DIMENSION: int = 384
 _CPU_MODES: frozenset[str] = frozenset({"best", "multi_move"})
 _GPU_MODES: frozenset[str] = frozenset({"batch", "multi_move"})
 _SPLIT_MODES: frozenset[str] = frozenset({"prins", "greedy"})
-_DELTA_EPS: float = -1e-9
+DELTA_EPS: float = -1e-9
 
 MOVE_RELOCATE: int = 1
 MOVE_SWAP: int = 2
@@ -432,6 +432,33 @@ def apply_move_to_routes(routes: list[list[int]], move_type: int, r_a: int, arg1
     raise ValueError(f"Unknown inter-route move_type: {move_type}")
 
 
+def intra_route_penalized_delta(
+  cur_dist: int,
+  delta_d: int,
+  *,
+  max_route_distance: float | None,
+  omega_l: float,
+) -> float:
+  """Return the `max_route_distance` (`omega_L`) penalized delta of an intra-route move.
+
+  An intra-route move keeps the customer set and load, so only the distance excess
+  `max(0, dist - L_max)` can change: `delta_d + omega_l * (excess_after - excess_before)`.
+  The 2-opt (`intra_route_two_opt_cpu`) and 3-opt (`LocalSearchCPURouteThreeOpt`) intra-route searches
+  share this one formula, so the two never disagree on how a limit violation is priced. The
+  CUDA twin is the `has_dist` block of `vrp_ls_intra_two_opt_route` and of
+  `three_opt_route_steepest.cu`; both keep the IEEE-754 behaviour of `omega_l = inf`
+  (`inf - inf` is NaN, so a move that stays over the limit is never accepted).
+  """
+  pen_delta = float(delta_d)
+  if max_route_distance is not None:
+    old_v = max(0.0, float(cur_dist) - max_route_distance)
+    new_v = max(0.0, float(cur_dist + delta_d) - max_route_distance)
+    old_p = (omega_l * old_v) if old_v > 0.0 else 0.0
+    new_p = (omega_l * new_v) if new_v > 0.0 else 0.0
+    pen_delta += new_p - old_p
+  return pen_delta
+
+
 def intra_route_two_opt_cpu(
   route: list[int],
   distances: np.ndarray,
@@ -451,7 +478,7 @@ def intra_route_two_opt_cpu(
     if return_to_depot:
       cur_dist += int(distances[work[s - 1], 0])
 
-    best_pen_delta = _DELTA_EPS
+    best_pen_delta = DELTA_EPS
     best_i = -1
     best_j = -1
     full = [0, *work, 0] if return_to_depot else [0, *work]
@@ -470,13 +497,9 @@ def intra_route_two_opt_cpu(
           d = full[j + 1]
           delta_d = (int(distances[a, c]) + int(distances[b, d])) - (d_ab + int(distances[c, d]))
         if delta_d < 0:
-          pen_delta = float(delta_d)
-          if max_route_distance is not None:
-            old_v = max(0.0, float(cur_dist) - max_route_distance)
-            new_v = max(0.0, float(cur_dist + delta_d) - max_route_distance)
-            old_p = (omega_l * old_v) if old_v > 0.0 else 0.0
-            new_p = (omega_l * new_v) if new_v > 0.0 else 0.0
-            pen_delta += new_p - old_p
+          pen_delta = intra_route_penalized_delta(
+            cur_dist, delta_d, max_route_distance=max_route_distance, omega_l=omega_l
+          )
           if pen_delta < best_pen_delta:
             best_pen_delta, best_i, best_j = pen_delta, i, j
     if best_i < 0:

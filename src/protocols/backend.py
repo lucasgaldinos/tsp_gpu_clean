@@ -20,6 +20,21 @@ type Array = NDArray[Any]
 type CupyArray = Any
 
 
+class RawKernel(Protocol):
+  """Structural protocol for a compiled CuPy ``RawKernel`` callable."""
+
+  def __call__(
+    self,
+    grid: tuple[int, ...],
+    block: tuple[int, ...],
+    args: tuple[Any, ...],
+    *,
+    shared_mem: int = 0,
+  ) -> None:
+    """Launch the compiled CUDA kernel with the given grid, block, and arguments."""
+    ...
+
+
 class BackendModule(Protocol):
   """Protocol for array backend modules (numpy or cupy).
 
@@ -165,23 +180,28 @@ class BackendModule(Protocol):
     """Fill the main diagonal of a 2-D array in place."""
     ...
 
-  def sum(self, *args: Any, **kwargs: Any) -> Any:
+  @property
+  def sum(self) -> Any:
     """Sum array elements (scalar or array depending on arguments)."""
     ...
 
-  def min(self, *args: Any, **kwargs: Any) -> Any:
+  @property
+  def min(self) -> Any:
     """Find minimum."""
     ...
 
-  def max(self, *args: Any, **kwargs: Any) -> Any:
+  @property
+  def max(self) -> Any:
     """Find maximum."""
     ...
 
-  def argmin(self, *args: Any, **kwargs: Any) -> Any:
+  @property
+  def argmin(self) -> Any:
     """Find index of minimum."""
     ...
 
-  def argmax(self, *args: Any, **kwargs: Any) -> Any:
+  @property
+  def argmax(self) -> Any:
     """Find index of maximum."""
     ...
 
@@ -218,7 +238,8 @@ class GPUCapabilityProbe:
     try:
       import cupy as cp
 
-      count = cp.cuda.runtime.getDeviceCount()
+      cp_mod: Any = cp
+      count = int(cp_mod.cuda.runtime.getDeviceCount())
       if count <= 0:
         return None, GPUUnavailableError("CUDA device unavailable: no CUDA-capable device found or driver error.")
       return cp, None
@@ -271,6 +292,7 @@ __all__ = [
   "BackendModule",
   "CupyArray",
   "GPUCapabilityProbe",
+  "RawKernel",
   "clear_gpu_cache",
   "cupy_backend",
   "gpu_available",

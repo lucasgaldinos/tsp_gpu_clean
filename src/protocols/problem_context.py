@@ -222,16 +222,16 @@ class ProblemContext:
     return self.problem.constraints.return_to_depot
 
   @property
-  def is_closed(self) -> bool:
-    """Whether routes are depot-bounded (closed VRP) instead of open permutations.
+  def has_depot_endpoints(self) -> bool:
+    """Whether routes are depot-bounded ``[0, ..., 0]`` instead of free permutations.
 
     Crossover and mutation read this property to decide whether positions ``0`` and
     ``n - 1`` may move (``DP11-19``). Declaring the topology on the problem avoids both
-    a device-to-host sync on every generation and the per-instance ``(n, is_closed)``
+    a device-to-host sync on every generation and the per-instance ``(n, has_depot_endpoints)``
     cache that a zero-filled warm-up batch can poison (``BUG-24``).
 
     Returns:
-        ``True`` for closed VRP variants (``CVRP``, ``DCVRP`` with ``return_to_depot=True``),
+        ``True`` for VRP variants that return to the depot (``CVRP``, ``DCVRP`` with ``return_to_depot=True``),
         ``False`` for ``TSP``, ``ATSP``, and open variants (``OVRP``).
     """
     return self.problem.problem_type in VRP_PROBLEM_TYPES and self.return_to_depot
@@ -330,8 +330,9 @@ class ProblemContext:
 
     if self._gpu_demands is None and self.problem.demands is not None:
       source = self._cpu_demands if self._cpu_demands is not None else self.problem.demands
-      self._gpu_demands = cp.ascontiguousarray(cp.asarray(source, dtype=cp.int32))
-      self.h2d_bytes += int(self._gpu_demands.nbytes)
+      gpu_demands = cp.ascontiguousarray(cp.asarray(source, dtype=cp.int32))
+      self._gpu_demands = gpu_demands
+      self.h2d_bytes += int(gpu_demands.nbytes)
     return self._gpu_demands
 
   def get_gpu_distances(self) -> CupyArray | None:
@@ -377,12 +378,14 @@ class ProblemContext:
       # an implicit dtype conversion (``BUG-14`` / ``DP10-17``).
       if self._cpu_distances is not None:
         # Transfer from CPU cache (most efficient if CPU was used first)
-        self._gpu_distances = cp.asarray(self._cpu_distances, dtype=cp.int32)
-        self.h2d_bytes += int(self._gpu_distances.nbytes)
+        gpu_distances = cp.asarray(self._cpu_distances, dtype=cp.int32)
+        self._gpu_distances = gpu_distances
+        self.h2d_bytes += int(gpu_distances.nbytes)
       elif self.problem.distances is not None:
         # Transfer EXPLICIT matrix to GPU
-        self._gpu_distances = cp.asarray(self.problem.distances, dtype=cp.int32)
-        self.h2d_bytes += int(self._gpu_distances.nbytes)
+        gpu_distances = cp.asarray(self.problem.distances, dtype=cp.int32)
+        self._gpu_distances = gpu_distances
+        self.h2d_bytes += int(gpu_distances.nbytes)
       elif self.problem.coordinates is not None:
         # Compute from coordinates on GPU: only the coordinate buffer crosses PCIe.
         coords_gpu = cp.asarray(self.problem.coordinates)
@@ -413,8 +416,9 @@ class ProblemContext:
 
     if self._gpu_coordinates is None and self.problem.coordinates is not None:
       source = self._cpu_coordinates if self._cpu_coordinates is not None else self.problem.coordinates
-      self._gpu_coordinates = cp.asarray(source)
-      self.h2d_bytes += int(self._gpu_coordinates.nbytes)
+      gpu_coordinates = cp.asarray(source)
+      self._gpu_coordinates = gpu_coordinates
+      self.h2d_bytes += int(gpu_coordinates.nbytes)
     return self._gpu_coordinates
 
   def get_cpu_candidate_list(self, k: int = 20) -> np.ndarray:

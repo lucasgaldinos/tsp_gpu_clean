@@ -1,12 +1,12 @@
-"""Topology, `dist_stride`, and open/closed boundary tests for CPU & GPU 2-opt (`BUG-107`).
+"""Topology, `dist_stride`, and open/depot-bounded boundary tests for CPU & GPU 2-opt (`BUG-107`).
 
 Covers the three mathematical route topologies:
 
-- **Topology A (Cyclic Tour):** `is_closed=False`, `return_to_depot=True` (`TSP`).
-- **Topology B (Closed Depot-Bounded Route):** `is_closed=True` (`CVRP` sub-route
+- **Topology A (Cyclic Tour):** `has_depot_endpoints=False`, `return_to_depot=True` (`TSP`).
+- **Topology B (Depot-Bounded Route):** `has_depot_endpoints=True` (`CVRP` sub-route
   `[0, u_1, ..., u_m, 0]`), where `n != context.dimension` and both depot endpoints
   stay fixed.
-- **Topology C (Open Path):** `is_closed=False`, `return_to_depot=False` for both
+- **Topology C (Open Path):** `has_depot_endpoints=False`, `return_to_depot=False` for both
   `OVRP` (`tour[0] == 0` fixed, free tail) and `Open TSP` (free head & free tail,
   including prefix `i == -1` and suffix `j == n - 1` reversals).
 """
@@ -51,28 +51,28 @@ class _ProblemTypeProxy:
 
 
 class _TopologyContext(ProblemContext):
-  """`ProblemContext` subclass overriding `is_closed`, `return_to_depot`, and `problem_type`."""
+  """`ProblemContext` subclass overriding `has_depot_endpoints`, `return_to_depot`, and `problem_type`."""
 
   def __init__(
     self,
     problem: Problem,
     xp: BackendModule,
     *,
-    is_closed: bool,
+    has_depot_endpoints: bool,
     return_to_depot: bool,
     problem_type_override: str | None = None,
     seed: int = 0,
     max_matrix_dimension: int = 10_000,
   ) -> None:
     super().__init__(problem, xp=xp, seed=seed, max_matrix_dimension=max_matrix_dimension)
-    self._is_closed_override = is_closed
+    self._has_depot_endpoints_override = has_depot_endpoints
     self._return_to_depot_override = return_to_depot
     if problem_type_override is not None:
       self.problem = _ProblemTypeProxy(problem, problem_type_override)  # type: ignore[assignment]
 
   @property
-  def is_closed(self) -> bool:
-    return self._is_closed_override
+  def has_depot_endpoints(self) -> bool:
+    return self._has_depot_endpoints_override
 
   @property
   def return_to_depot(self) -> bool:
@@ -128,7 +128,7 @@ def _euc2d_problem(
 
 
 def _path_cost(route: np.ndarray, distances: np.ndarray) -> int:
-  """Return exact open/closed-endpoint linear path cost `sum_{k=0}^{n-2} d(r[k], r[k+1])`."""
+  """Return exact open/depot-endpoint linear path cost `sum_{k=0}^{n-2} d(r[k], r[k+1])`."""
   return int(sum(int(distances[int(route[k]), int(route[k + 1])]) for k in range(len(route) - 1)))
 
 
@@ -139,7 +139,7 @@ def _cyclic_cost(route: np.ndarray, distances: np.ndarray) -> int:
 
 
 # ---------------------------------------------------------------------------
-# Topology B — Closed Depot-Bounded CVRP Sub-routes (`dist_stride != n`)
+# Topology B — Depot-Bounded CVRP Sub-routes (`dist_stride != n`)
 # ---------------------------------------------------------------------------
 
 
@@ -208,7 +208,7 @@ def test_closed_cvrp_sub_route_with_sparse_ids_coords_candidate_and_tiling(gpu_m
   """WHAT: Sparse CVRP sub-route (`n=10`, `dimension=20`) with `EUC_2D` coords, `candidate_k=3`, and tiling.
 
   WHY: Verifies `dist_stride = 20 != n = 10` in coordinate mode (`max_matrix_dimension=5`),
-  safe candidate fallback when `is_closed=True`, and tiled shared-memory scan
+  safe candidate fallback when `has_depot_endpoints=True`, and tiled shared-memory scan
   (`max_shared_tour_cities=4`).
   """
   cp = _cupy()
@@ -282,8 +282,8 @@ def test_open_tsp_prefix_suffix_and_no_closing_edge(gpu_mode: TwoOptGPUMode) -> 
   """
   cp = _cupy()
   line_prob = _explicit_problem("open_line5", _line_distances(5), problem_type="TSP")
-  cpu_ctx = _TopologyContext(line_prob, xp=np, is_closed=False, return_to_depot=False)
-  gpu_ctx = _TopologyContext(line_prob, xp=cp, is_closed=False, return_to_depot=False)
+  cpu_ctx = _TopologyContext(line_prob, xp=np, has_depot_endpoints=False, return_to_depot=False)
+  gpu_ctx = _TopologyContext(line_prob, xp=cp, has_depot_endpoints=False, return_to_depot=False)
   dist = cpu_ctx.get_cpu_distances()
 
   # 1. Prefix `[0..1]`, suffix `[3..4]`, and `(0, n-1)` `[1..4]` gadgets.
@@ -305,8 +305,8 @@ def test_open_tsp_prefix_suffix_and_no_closing_edge(gpu_mode: TwoOptGPUMode) -> 
 
   # 2. Cyclic-trap gadget: `[0, 1, 2, 3, 4]` has open cost 4; cyclic 2-opt would degrade it.
   trap_prob = _no_hallucinated_closing_edge_problem()
-  trap_cpu_ctx = _TopologyContext(trap_prob, xp=np, is_closed=False, return_to_depot=False)
-  trap_gpu_ctx = _TopologyContext(trap_prob, xp=cp, is_closed=False, return_to_depot=False)
+  trap_cpu_ctx = _TopologyContext(trap_prob, xp=np, has_depot_endpoints=False, return_to_depot=False)
+  trap_gpu_ctx = _TopologyContext(trap_prob, xp=cp, has_depot_endpoints=False, return_to_depot=False)
   optimal_open = np.array([0, 1, 2, 3, 4], dtype=np.int32)
   np.testing.assert_array_equal(
     LocalSearchCPUTourTwoOpt(max_iterations=3, mode="best").improve(optimal_open, trap_cpu_ctx),
@@ -330,8 +330,8 @@ def test_open_tsp_step_by_step_exact_cost_and_cpu_gpu_parity() -> None:
   coords = rng.uniform(0.0, 500.0, size=(12, 2))
   problem = _euc2d_problem("open_euc12", coords, problem_type="TSP")
 
-  cpu_ctx = _TopologyContext(problem, xp=np, is_closed=False, return_to_depot=False)
-  gpu_ctx = _TopologyContext(problem, xp=cp, is_closed=False, return_to_depot=False)
+  cpu_ctx = _TopologyContext(problem, xp=np, has_depot_endpoints=False, return_to_depot=False)
+  gpu_ctx = _TopologyContext(problem, xp=cp, has_depot_endpoints=False, return_to_depot=False)
   dist = cpu_ctx.get_cpu_distances()
 
   tours = np.stack([rng.permutation(12) for _ in range(4)]).astype(np.int32)
@@ -389,8 +389,12 @@ def test_ovrp_open_route_keeps_depot_fixed_and_tail_free(gpu_mode: TwoOptGPUMode
   )
   demands = np.array([0, 1, 1, 1, 1], dtype=np.int64)
   base_prob = _explicit_problem("ovrp_fix5", distances, problem_type="CVRP", capacity=10, demands=demands)
-  cpu_ctx = _TopologyContext(base_prob, xp=np, is_closed=False, return_to_depot=False, problem_type_override="OVRP")
-  gpu_ctx = _TopologyContext(base_prob, xp=cp, is_closed=False, return_to_depot=False, problem_type_override="OVRP")
+  cpu_ctx = _TopologyContext(
+    base_prob, xp=np, has_depot_endpoints=False, return_to_depot=False, problem_type_override="OVRP"
+  )
+  gpu_ctx = _TopologyContext(
+    base_prob, xp=cp, has_depot_endpoints=False, return_to_depot=False, problem_type_override="OVRP"
+  )
 
   sub_route = np.array([0, 1, 2, 3], dtype=np.int32)  # n = 4 < dist_stride = 5
   cpu_best = LocalSearchCPUTourTwoOpt(max_iterations=5, mode="best").improve(sub_route, cpu_ctx)
@@ -409,10 +413,10 @@ def test_ovrp_open_route_keeps_depot_fixed_and_tail_free(gpu_mode: TwoOptGPUMode
   # Also verify `(0, n - 1)` customer reversal `[0, 3, 2, 1]` -> `[0, 1, 2, 3]` on line(5).
   line_prob = _explicit_problem("ovrp_line5", _line_distances(5), problem_type="CVRP", capacity=10, demands=demands)
   line_cpu_ctx = _TopologyContext(
-    line_prob, xp=np, is_closed=False, return_to_depot=False, problem_type_override="OVRP"
+    line_prob, xp=np, has_depot_endpoints=False, return_to_depot=False, problem_type_override="OVRP"
   )
   line_gpu_ctx = _TopologyContext(
-    line_prob, xp=cp, is_closed=False, return_to_depot=False, problem_type_override="OVRP"
+    line_prob, xp=cp, has_depot_endpoints=False, return_to_depot=False, problem_type_override="OVRP"
   )
   rev_route = np.array([0, 3, 2, 1], dtype=np.int32)
   out_gpu = np.asarray(LocalSearchGPUTourTwoOpt(max_iterations=3, mode=gpu_mode).improve_batch(rev_route, line_gpu_ctx))
@@ -431,7 +435,7 @@ def test_ovrp_open_route_keeps_depot_fixed_and_tail_free(gpu_mode: TwoOptGPUMode
 @pytest.mark.gpu
 @pytest.mark.parametrize("gpu_mode", ["batch", "multi_move"])
 def test_cupy_resident_closed_and_open_routes_have_zero_d2h_bytes(gpu_mode: TwoOptGPUMode) -> None:
-  """WHAT: CuPy-resident CVRP closed sub-route and Open TSP batch under grid GPU modes.
+  """WHAT: CuPy-resident CVRP depot-bounded sub-route and Open TSP batch under grid GPU modes.
 
   EXPECTED: `d2h_bytes == 0`, valid permutations/depots, and monotonic improvement.
   """
@@ -448,7 +452,7 @@ def test_cupy_resident_closed_and_open_routes_have_zero_d2h_bytes(gpu_mode: TwoO
   assert _path_cost(cvrp_host, _line_distances(5)) == 8
 
   open_prob = _explicit_problem("open_d2h", _line_distances(5), problem_type="TSP")
-  open_ctx = _TopologyContext(open_prob, xp=cp, is_closed=False, return_to_depot=False)
+  open_ctx = _TopologyContext(open_prob, xp=cp, has_depot_endpoints=False, return_to_depot=False)
   open_batch = cp.asarray(np.array([[1, 0, 2, 3, 4], [0, 1, 2, 4, 3]], dtype=np.int32))
   open_strat = LocalSearchGPUTourTwoOpt(max_iterations=3, mode=gpu_mode)
   open_out = open_strat.improve_batch(open_batch, open_ctx)
@@ -463,7 +467,7 @@ def test_cupy_resident_closed_and_open_routes_have_zero_d2h_bytes(gpu_mode: TwoO
 def test_warmup_succeeds_for_tsp_and_cvrp_with_updated_kernel_signatures(gpu_mode: TwoOptGPUMode) -> None:
   """WHAT: `LocalSearchGPUTourTwoOpt.warmup(context)` across all three GPU modes on TSP and CVRP.
 
-  WHY: Kernel signatures gained `dist_stride`, `is_closed`, `is_cyclic`, and `fixed_start`;
+  WHY: Kernel signatures gained `dist_stride`, `has_depot_endpoints`, `is_cyclic`, and `fixed_start`;
   `warmup` must launch the compiled kernel cleanly with zero signature mismatch.
   """
   cp = _cupy()
