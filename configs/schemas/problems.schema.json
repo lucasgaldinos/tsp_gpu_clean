@@ -37,7 +37,7 @@
           },
           "problem_type": {
             "type": "string",
-            "enum": ["TSP", "ATSP", "CVRP", "OVRP", "DCVRP"],
+            "enum": ["TSP", "ATSP", "HCP", "CVRP", "OVRP", "DCVRP"],
             "description": "Optional formulation type used to disambiguate instances that share a stem across datasets (e.g., att48, eil51, gil262 across TSP and CVRP) or derive OVRP/DCVRP variants from CVRP."
           },
           "return_to_depot": {

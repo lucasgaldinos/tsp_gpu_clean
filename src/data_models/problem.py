@@ -27,7 +27,12 @@ from data_models.exceptions import InvalidProblemDataError
 from data_models.vrp_constraints import VRPConstraints
 
 VRP_PROBLEM_TYPES: frozenset[str] = frozenset({"CVRP", "OVRP", "DCVRP"})
-VALID_PROBLEM_TYPES: frozenset[str] = frozenset({"TSP", "ATSP"}) | VRP_PROBLEM_TYPES
+HCP_PROBLEM_TYPE: str = "HCP"
+"""Hamiltonian cycle problem, stored as a symmetric 0/1 cost matrix (0 on graph edges, 1 elsewhere).
+
+Karp (1972) and Garey & Johnson (1979): a Hamiltonian cycle exists iff the optimal tour costs 0.
+"""
+VALID_PROBLEM_TYPES: frozenset[str] = frozenset({"TSP", "ATSP", HCP_PROBLEM_TYPE}) | VRP_PROBLEM_TYPES
 VALID_EDGE_TYPES: frozenset[str] = frozenset({"EUC_2D", "EUC_3D", "CEIL_2D", "GEO", "ATT", "EXPLICIT"})
 THREE_DIMENSIONAL_EDGE_TYPES: frozenset[str] = frozenset({"EUC_3D"})
 _UNSET_CONSTRAINTS: VRPConstraints = VRPConstraints()
@@ -73,7 +78,7 @@ class Problem:
   Attributes:
       name: Instance identifier (e.g., 'berlin52', 'br17', 'eil22')
       dimension: Number of nodes/cities in the problem
-      problem_type: Problem variant - 'TSP', 'ATSP', or 'CVRP'
+      problem_type: Problem variant - 'TSP', 'ATSP', 'HCP' (0/1 symmetric cost matrix, `DP18-10`), or a VRP type
       edge_type: Distance calculation method:
           - 'EUC_2D': Euclidean distance in 2D plane
           - 'EUC_3D': Euclidean distance in 3D space
@@ -96,7 +101,7 @@ class Problem:
 
   Invariants:
       - dimension > 0
-      - problem_type in {'TSP', 'ATSP', 'CVRP'}
+      - problem_type in VALID_PROBLEM_TYPES ('TSP', 'ATSP', 'HCP', 'CVRP', 'OVRP', 'DCVRP')
       - edge_type in {'EUC_2D', 'EUC_3D', 'CEIL_2D', 'GEO', 'ATT', 'EXPLICIT'}
       - If edge_type != 'EXPLICIT': coordinates is not None
       - If edge_type == 'EXPLICIT': distances is not None
@@ -424,7 +429,7 @@ class Problem:
     Check if problem has symmetric distances.
 
     Returns:
-        True for TSP and VRP variants (CVRP, OVRP, DCVRP), False for ATSP
+        True for TSP, HCP and VRP variants (CVRP, OVRP, DCVRP), False for ATSP
     """
     return self.problem_type != "ATSP"
 

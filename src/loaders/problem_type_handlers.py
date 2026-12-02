@@ -2,7 +2,7 @@
 Problem type handlers for normalized DuckDB database loading.
 
 Encapsulates problem-type specific SQL queries and metadata extraction
-(TSP, ATSP, CVRP, and extensibility for future formulations like VRPTW, MDVRP)
+(TSP, ATSP, HCP, CVRP, and extensibility for future formulations like VRPTW, MDVRP)
 without conditional branching in DatabaseLoader.
 """
 
@@ -47,6 +47,7 @@ class ProblemMetadataRow(TypedDict):
   max_distance: NotRequired[float | None]
   vehicles: NotRequired[int | None]
   service_time: NotRequired[float | None]
+  raw_adjacency: NotRequired[list[list[int]] | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,6 +205,102 @@ class AtspHandler:
     }
 
 
+def build_hcp_cost_matrix(name: str, dimension: int, edges: list[list[int]]) -> np.ndarray:
+  """Reduce a Hamiltonian-cycle graph to a symmetric TSP cost matrix (Karp, 1972; Garey & Johnson, 1979).
+
+  ``c(u, v) = 0`` for every graph edge and ``1`` otherwise, so a tour costs the number of non-graph
+  edges it uses and cost ``0`` is exactly a Hamiltonian cycle. ``edges`` holds 0-based endpoint pairs,
+  one per undirected edge as stored in ``hcp_problems.adjacency``; either orientation and repeats are
+  accepted. The ``int32`` matrix takes ``4 * dimension**2`` bytes.
+
+  Raises:
+      InvalidProblemDataError: When an endpoint is outside ``[0, dimension)`` or an edge is a self-loop.
+  """
+  matrix = np.ones((dimension, dimension), dtype=np.int32)
+  np.fill_diagonal(matrix, 0)
+  if not edges:
+    return matrix
+  arr = np.asarray(edges, dtype=np.int64)
+  if arr.ndim != 2 or arr.shape[1] != 2:
+    raise InvalidProblemDataError(name, f"HCP adjacency must be a list of [u, v] pairs, got shape {arr.shape}")
+  if int(arr.min()) < 0 or int(arr.max()) >= dimension:
+    raise InvalidProblemDataError(name, f"HCP edge endpoint outside [0, {dimension}) in adjacency")
+  if bool(np.any(arr[:, 0] == arr[:, 1])):
+    raise InvalidProblemDataError(name, "HCP adjacency contains a self-loop")
+  matrix[arr[:, 0], arr[:, 1]] = 0
+  matrix[arr[:, 1], arr[:, 0]] = 0
+  return matrix
+
+
+class HcpHandler:
+  """Handler for Hamiltonian Cycle Problem (HCP) instances stored as an edge list (`DP18-10`).
+
+  The ``hcp_problems`` table keeps ``adjacency`` as 0-based ``[u, v]`` pairs; the cost matrix is built
+  by ``build_hcp_cost_matrix`` when the problem is assembled, so the stored graph stays the only source.
+  """
+
+  problem_type: str = "HCP"
+
+  def list_problems(self, conn: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
+    rows = conn.execute(
+      """
+      SELECT p.id, p.name, p.type, h.dimension, 'EXPLICIT' as edge_weight_type, h.comment, NULL as edge_weight_format
+      FROM problems p
+      JOIN hcp_problems h ON p.id = h.problem_id
+      WHERE p.type = ?
+      ORDER BY h.dimension ASC, p.name ASC
+      """,
+      [self.problem_type],
+    ).fetchall()
+    return [
+      {
+        "id": r[0],
+        "name": r[1],
+        "type": r[2],
+        "dimension": r[3],
+        "edge_weight_type": r[4],
+        "comment": r[5],
+        "edge_weight_format": r[6],
+      }
+      for r in rows
+    ]
+
+  def load_metadata(self, conn: duckdb.DuckDBPyConnection, base: BaseProblemRow) -> ProblemMetadataRow:
+    hcp_row = conn.execute(
+      """
+      SELECT dimension, comment, tsplib_name, adjacency
+      FROM hcp_problems
+      WHERE problem_id = ?
+      """,
+      [base.problem_id],
+    ).fetchone()
+    if hcp_row is None:
+      raise InvalidProblemDataError(base.name, f"Missing record in hcp_problems for problem_id={base.problem_id}")
+    dim, comment, tsplib_name, adjacency = hcp_row
+    return {
+      "problem_id": base.problem_id,
+      "name": base.name,
+      "type": "HCP",
+      "dimension": dim,
+      "edge_type": "EXPLICIT",
+      "edge_weight_format": None,
+      "tsplib_name": tsplib_name,
+      "comment": comment,
+      "capacity": None,
+      "has_solution": base.has_solution,
+      "source_file": base.source_file,
+      "file_checksum": base.file_checksum,
+      "raw_coords": None,
+      "raw_display_coords": None,
+      "raw_demands": None,
+      "raw_depots": None,
+      "max_distance": None,
+      "vehicles": None,
+      "service_time": None,
+      "raw_adjacency": adjacency,
+    }
+
+
 class CvrpHandler:
   """Handler for Capacitated Vehicle Routing Problem variants (`CVRP`, `OVRP`, `DCVRP`)."""
 
@@ -331,6 +428,7 @@ def build_vrp_constraints(
 PROBLEM_TYPE_HANDLERS: dict[str, ProblemTypeHandler] = {
   "TSP": TspHandler(),
   "ATSP": AtspHandler(),
+  "HCP": HcpHandler(),
   "CVRP": CvrpHandler("CVRP"),
   "OVRP": CvrpHandler("OVRP"),
   "DCVRP": CvrpHandler("DCVRP"),
@@ -347,9 +445,11 @@ __all__: list[str] = [
   "AtspHandler",
   "BaseProblemRow",
   "CvrpHandler",
+  "HcpHandler",
   "ProblemMetadataRow",
   "ProblemTypeHandler",
   "TspHandler",
+  "build_hcp_cost_matrix",
   "build_vrp_constraints",
   "register_problem_type_handler",
   "validate_single_depot",

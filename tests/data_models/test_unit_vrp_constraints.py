@@ -284,7 +284,7 @@ def test_problem_type_constants_include_vrp_variants() -> None:
   EXPECTED: `VRP_PROBLEM_TYPES == {'CVRP', 'OVRP', 'DCVRP'}` and subset of `VALID_PROBLEM_TYPES`.
   """
   assert VRP_PROBLEM_TYPES == frozenset({"CVRP", "OVRP", "DCVRP"})
-  assert VALID_PROBLEM_TYPES == frozenset({"TSP", "ATSP", "CVRP", "OVRP", "DCVRP"})
+  assert VALID_PROBLEM_TYPES == frozenset({"TSP", "ATSP", "HCP", "CVRP", "OVRP", "DCVRP"})
 
 
 def test_cvrp_syncs_capacity_and_constraints_bidirectionally() -> None:

@@ -10,6 +10,8 @@ Database Schema (datasets/db/routing.duckdb):
     - tsp_problems: TSP data (problem_id, dimension, comment, edge_weight_type,
       edge_weight_format, tsplib_name, coords, display_coords)
     - atsp_problems: ATSP data (problem_id, dimension, comment, tsplib_name)
+    - hcp_problems: HCP graph (problem_id, dimension, adjacency INTEGER[][] of 0-based [u, v] edges, comment,
+      tsplib_name); loaded as a symmetric 0/1 cost matrix (`DP18-10`)
     - cvrp_problems: CVRP data (problem_id, dimension, capacity, comment, edge_weight_type,
       edge_weight_format, tsplib_name, coords, demands, depots)
     - edge_weight_matrices: Distance matrices (problem_id, matrix_format, is_symmetric, matrix INTEGER[][])
@@ -40,7 +42,7 @@ from data_models.exceptions import (
   MissingCoordinatesError,
   UnsupportedProblemTypeError,
 )
-from data_models.problem import VALID_EDGE_TYPES, Problem, expected_coordinate_dimension
+from data_models.problem import HCP_PROBLEM_TYPE, VALID_EDGE_TYPES, Problem, expected_coordinate_dimension
 from protocols.problem_context import DEFAULT_MAX_MATRIX_DIMENSION
 
 from .problem_type_handlers import (
@@ -48,6 +50,7 @@ from .problem_type_handlers import (
   BaseProblemRow,
   ProblemMetadataRow,
   ProblemTypeHandler,
+  build_hcp_cost_matrix,
   build_vrp_constraints,
   validate_single_depot,
 )
@@ -416,6 +419,13 @@ class DatabaseLoader:
 
     if metadata["edge_type"] != "EXPLICIT":
       return None, None, True
+
+    if metadata["type"] == HCP_PROBLEM_TYPE:
+      # HCP stores the graph, not a matrix: `hcp_problems.adjacency` -> symmetric 0/1 costs (`DP18-10`).
+      adjacency = metadata.get("raw_adjacency")
+      if adjacency is None:
+        raise InvalidProblemDataError(metadata["name"], "HCP row has NULL adjacency in hcp_problems")
+      return build_hcp_cost_matrix(metadata["name"], metadata["dimension"], adjacency), None, True
 
     row = self.conn.execute(
       """
