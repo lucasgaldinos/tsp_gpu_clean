@@ -42,7 +42,7 @@ related_files:
   - "[matrix.py](../../src/distances/matrix.py)"
   - "[pairwise.py](../../src/distances/pairwise.py)"
   - "[pairwise_device.cuh](../../src/distances/kernels/pairwise_device.cuh)"
-  - "[two_opt_common.cuh](../../src/distances/kernels/two_opt_common.cuh)"
+  - "[two_opt_common.cuh](../../src/algorithms/strategies/local_search/kernels/two_opt_common.cuh)"
 tags:
   - guide/architecture
   - analysis/architecture
@@ -74,7 +74,7 @@ This guide documents the problem ingestion, database loading, and three-tier TSP
 | `src/distances/pairwise.py` | Tier 3 scalar TSPLIB95 functions, factory lookup, `EDGE_TYPE_TO_CODE`, `BUG-32` patch | [`get_distance_function`](../../src/distances/pairwise.py), [`get_edge_type_code`](../../src/distances/pairwise.py), [`compute_geographical`](../../src/distances/pairwise.py) |
 | `src/distances/matrix.py` | Tier 2 vectorized NumPy/CuPy matrix & chunked $k$-NN candidate builders | [`compute_distance_matrix`](../../src/distances/matrix.py), [`compute_candidate_list`](../../src/distances/matrix.py) |
 | `src/distances/kernels/pairwise_device.cuh` | Tier 1 NVRTC-compiled `__device__` pairwise arithmetic (`0..8`) | [`pairwise_device.cuh::gpu_pairwise_distance`](../../src/distances/kernels/pairwise_device.cuh), [`pairwise_device.cuh::gpu_geo_radians`](../../src/distances/kernels/pairwise_device.cuh) |
-| `src/distances/kernels/two_opt_common.cuh` | Shared 2-opt delta evaluator, tile accessors (`TOUR_AT`/`TOUR_SET`), thread selector | [`two_opt_common.cuh::two_opt_delta`](../../src/distances/kernels/two_opt_common.cuh), [`two_opt_common.cuh::two_opt_consider`](../../src/distances/kernels/two_opt_common.cuh) |
+| `src/algorithms/strategies/local_search/kernels/two_opt_common.cuh` | Local-search-only 2-opt delta evaluator, tile accessors (`TOUR_AT`/`TOUR_SET`), cooperative segment reversal, thread selector | [`two_opt_common.cuh::two_opt_delta`](../../src/algorithms/strategies/local_search/kernels/two_opt_common.cuh), [`two_opt_common.cuh::two_opt_consider`](../../src/algorithms/strategies/local_search/kernels/two_opt_common.cuh), [`two_opt_common.cuh::two_opt_reverse_segment`](../../src/algorithms/strategies/local_search/kernels/two_opt_common.cuh) |
 
 ### Verified Export Surfaces and Package Quirks
 
@@ -207,7 +207,7 @@ To balance register speed at extreme scale ($n > 10{,}000$), vectorized batch th
 
 | Tier | Module | Execution Medium | Primary Callers & Role |
 | :--- | :--- | :--- | :--- |
-| **Tier 1** | [`pairwise_device.cuh`](../../src/distances/kernels/pairwise_device.cuh), [`two_opt_common.cuh`](../../src/distances/kernels/two_opt_common.cuh) | Compiled CUDA `__device__ __forceinline__` | `cost_calculator.cu`, `two_opt_batch.cu`, `two_opt_multi_move.cu`, `two_opt_single.cu` |
+| **Tier 1** | [`pairwise_device.cuh`](../../src/distances/kernels/pairwise_device.cuh) | Compiled CUDA `__device__ __forceinline__` | `cost_calculator.cu`, `two_opt_batch.cu`, `two_opt_multi_move.cu`, `two_opt_single.cu` |
 | **Tier 2** | [`matrix.py`](../../src/distances/matrix.py) | Vectorized `xp` (`numpy` / `cupy`) array broadcast | `DatabaseLoader`, `TsplibLoader`, `ProblemContext.get_*_distances`, `compute_candidate_list` |
 | **Tier 3** | [`pairwise.py`](../../src/distances/pairwise.py) | Scalar Python `math` (`routing_data` + `BUG-32` patch) | `get_edge_type_code` mapping before kernel launch, unit-test parity oracles |
 
@@ -399,7 +399,7 @@ Similarly, [`compute_candidate_list`](../../src/distances/matrix.py) constructs 
 
 ## 6. Cross-Cutting Concerns
 
-- **NVRTC Header Injection (No `<math.h>`):** `src/utils/gpu_helpers.py` compiles `.cu` kernels with `-I<src/distances/kernels>`, allowing any strategy kernel to `#include "pairwise_device.cuh"` or `#include "two_opt_common.cuh"`. Because CuPy's NVRTC runtime ships no C++ standard headers, [`pairwise_device.cuh`](../../src/distances/kernels/pairwise_device.cuh) deliberately omits `#include <math.h>` and relies on NVRTC-predeclared `floor`, `sqrt`, `fabs`, `ceil`, `cos`, and `acos` over `double` (`float64`) coordinates.
+- **NVRTC Header Injection (No `<math.h>`):** `src/utils/gpu_helpers.py` compiles `.cu` kernels with `-I<src/distances/kernels>`, allowing any strategy kernel to `#include "pairwise_device.cuh"` or, for local-search kernels, `#include "two_opt_common.cuh"` (resolved from the kernel's own `kernels/` directory because that header has a single consuming role). Because CuPy's NVRTC runtime ships no C++ standard headers, [`pairwise_device.cuh`](../../src/distances/kernels/pairwise_device.cuh) deliberately omits `#include <math.h>` and relies on NVRTC-predeclared `floor`, `sqrt`, `fabs`, `ceil`, `cos`, and `acos` over `double` (`float64`) coordinates.
 - **`int64` Intermediate Sentinel Safety (`matrix.py`):** [`_distance_block`](../../src/distances/matrix.py) returns `int64` arrays (except `_xray_block`, which returns `int32`) so [`compute_candidate_list`](../../src/distances/matrix.py) can mask self-edges with `np.iinfo(np.int64).max` without overflowing `int32`, while [`compute_distance_matrix`](../../src/distances/matrix.py) downcasts the final output to `int32` (`DP10-12`).
 - **Strict 2D/3D Coordinate Enforcement (`DP14-6`, `BUG-53`):** [`tsplib_loader.py`](../../src/loaders/tsplib_loader.py) and [`DatabaseLoader._load_coordinates`](../../src/loaders/database_loader.py) validate coordinate vector widths against `expected_coordinate_dimension(edge_type)` (`3` for `EUC_3D`, `2` otherwise), enforce `2`D for `display_coords`, reject `NaN`/`Inf` and `NULL` explicit matrices, and normalize arrays to C-contiguous `float64`.
 - **Aligned Eager Threshold (`DP11-3`):** Both `DatabaseLoader(..., max_eager_matrix_dimension=DEFAULT_MAX_MATRIX_DIMENSION)` and `bundle_to_problem(..., max_eager_matrix_dimension=DEFAULT_MAX_MATRIX_DIMENSION)` share `10_000` with `ProblemContext`, eliminating the former $4{,}000 < n \le 10{,}000$ gray zone where loaders skipped materialization and forced `ProblemContext` to compute `(n, n)` inside timed loops.

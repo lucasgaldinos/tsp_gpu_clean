@@ -28,6 +28,11 @@ modifications:
           (Vidal et al., 2014), `RouteAssessment`, `PenaltyPolicy`, `RouteDecoder`,
           `BinPackingStrategy`, expanded `VALID_PROBLEM_TYPES` (`OVRP`, `DCVRP`), and
           updated `BenchmarkRunInput` key counts (`18` required + `34` optional, `DP17-4`).
+  - date_modified: 2026-12-01
+    modifications:
+      - description: >
+          Renamed ProblemContext.is_closed to has_depot_endpoints and corrected its derivation to the
+          VRP problem types with return_to_depot.
 related_files:
   - "[design-patterns-links.md](../../design-patterns-links.md)"
   - "[table-of-symbols.plan.md](../../documents_tcc/plan/table-of-symbols.plan.md)"
@@ -252,7 +257,7 @@ Key contracts:
 2. **Pre-allocation VRAM check:** [`ProblemContext.get_gpu_distances`](../../src/protocols/problem_context.py) calls `_raise_if_insufficient(4 * self.dimension * self.dimension, self._query_free_vram_bytes(), ...)` *before* allocating the `(n, n)` `cp.int32` matrix so OOM conditions raise [`VRAMInsufficientError`](../../src/data_models/exceptions.py) rather than aborting inside CUDA.
 3. **Single operand dispatcher (`DP10-19`):** [`ProblemContext.get_gpu_distance_operands`](../../src/protocols/problem_context.py) uses [`ProblemContext.uses_on_the_fly_distances`](../../src/protocols/problem_context.py) (`n > threshold and edge_type != "EXPLICIT" and coordinates is not None`) to return either `(d_distances, 0, 0)` or `(0, d_coords, edge_type_code)`.
 4. **Shared candidate cache across repetitions (`BUG-59`):** Passing `candidate_cache: dict[int, np.ndarray]` into [`ProblemContext`](../../src/protocols/problem_context.py) lets benchmark runners amortize $\Theta(n^2)$ $k$-NN candidate construction across repetitions while keeping per-repetition context creation lightweight.
-5. **Host-side topology check (`DP11-19`, `BUG-24`):** [`ProblemContext.is_closed`](../../src/protocols/problem_context.py) returns `self.problem.problem_type == "CVRP"`, avoiding D2H syncs or sample-poisoning caches in crossover/mutation.
+5. **Host-side topology check (`DP11-19`, `BUG-24`):** [`ProblemContext.has_depot_endpoints`](../../src/protocols/problem_context.py) returns `True` for VRP problem types with `return_to_depot` (depot-bounded `[0, ..., 0]` routes, such as `CVRP`), avoiding D2H syncs or sample-poisoning caches in crossover/mutation.
 
 ### 3.5 Immutable `Problem` Value Object, Exceptions & Records (`src/data_models/`)
 
@@ -341,7 +346,7 @@ classDiagram
         -CupyArray _gpu_distances
         -dict _cpu_candidate_lists
         -dict _gpu_candidate_lists
-        +bool is_closed
+        +bool has_depot_endpoints
         +get_cpu_distances() ndarray
         +get_gpu_distances() CupyArray
         +get_gpu_distance_operands(n, max_dim) tuple

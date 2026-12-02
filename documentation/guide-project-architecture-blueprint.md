@@ -40,6 +40,10 @@ modifications:
           `vrp_split.cu`, `vrp_delimited_cost.cu`, `two_opt_star_*.cu`, `src/utils/kernels/block_reductions.cuh`,
           modularized `config_loader`/`orchestration`/`checkpoint_io`/`table_reports`,
           and constrained Deb statistics (`hat_nu`, exact Binomial Sign + `A_12`, `R_bar`).
+  - date_modified: 2026-12-01
+    modifications:
+      - description: >
+          Renamed the ProblemContext topology flag in the class diagram to has_depot_endpoints.
 related_files:
   - "[design-patterns-links.md](../design-patterns-links.md)"
   - "[README.md](./README.md)"
@@ -323,7 +327,7 @@ classDiagram
         +Problem problem
         +Generator rng
         +int max_matrix_dimension
-        +is_closed() bool
+        +has_depot_endpoints() bool
         +get_cpu_distances() ndarray
         +get_gpu_distances() CupyArray
         +get_gpu_distance_operands(n, max_dim) tuple
@@ -521,7 +525,7 @@ Chunked matrix/candidate construction in [`matrix.py`](../src/distances/matrix.p
 
 2. **Stream-Ordered GPU Pipelines (`DP10-18`, `BUG-15`):** In `FullGPUModular` (`InitializationGPUPermRandom(return_gpu=True)` $\to$ `EvaluationGPUCost(return_gpu=True)`), population `(N, n)` `int32` and fitness `(N,)` `float64` arrays remain resident in VRAM across generations. Host–device synchronization occurs only on scalar fitness checks ([`GeneticAlgorithm._best_cost`](../src/algorithms/metaheuristics/genetic_algorithm.py)) or on strict improvement (`gen_best_cost < best_cost - 1e-6`) via [`GeneticAlgorithm._extract_best`](../src/algorithms/metaheuristics/genetic_algorithm.py) (`BUG-30`).
 3. **Host-Oracle Parity for Stochastic Operators (`DP11-19`, `DP11-20`):** Crossover and mutation generate cut points and mutation positions on the host (`sample_distinct_pairs`, `sample_mutation_positions`) and upload compact `int32`/`float64` vectors `(N,)` to GPU kernels, guaranteeing CPU/GPU bit-identity (`OX-A`, `SWAP-A`, `INV-A`) without device PRNG divergence.
-4. **NVRTC Header Injection & Intrinsics:** [`load_kernel`](../src/utils/gpu_helpers.py) supplies `-I<src/distances/kernels>` without `#include <math.h>`, enabling [`pairwise_device.cuh`](../src/distances/kernels/pairwise_device.cuh) and [`two_opt_common.cuh`](../src/distances/kernels/two_opt_common.cuh) to inline metric and delta arithmetic directly into strategy kernels.
+4. **NVRTC Header Injection & Intrinsics:** [`load_kernel`](../src/utils/gpu_helpers.py) supplies `-I<src/distances/kernels>` without `#include <math.h>`, enabling [`pairwise_device.cuh`](../src/distances/kernels/pairwise_device.cuh) and, next to the local-search kernels, [`two_opt_common.cuh`](../src/algorithms/strategies/local_search/kernels/two_opt_common.cuh) to inline metric and delta arithmetic directly into strategy kernels.
 
 ---
 

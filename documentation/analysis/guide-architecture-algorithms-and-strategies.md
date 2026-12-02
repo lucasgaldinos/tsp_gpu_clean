@@ -34,6 +34,10 @@ modifications:
           / `PenaltyAdaptationStep`, and indexed `tour_cost.cu`, `vrp_split.cu`,
           `vrp_delimited_cost.cu`, `bin_packing.cu`, `two_opt_star_*.cu`, `rbx_crossover.cu`,
           and `SplitMix64` GPU initializers.
+  - date_modified: 2026-12-01
+    modifications:
+      - description: >
+          Renamed the topology flag in the route-bounds passage to has_depot_endpoints.
 related_files:
   - "[design-patterns-links.md](../../design-patterns-links.md)"
   - "[table-of-symbols.plan.md](../../documents_tcc/plan/table-of-symbols.plan.md)"
@@ -148,7 +152,7 @@ flowchart TD
         direction TB
         PROTO["protocols<br/>(*Strategy, BackendModule, ProblemContext)"]:::infra
         UTILS["utils<br/>(route_helpers, phase_timer, gpu_helpers, rng)"]:::infra
-        DISTCU["distances/kernels/<br/>(pairwise_device.cuh, two_opt_common.cuh)"]:::cuda
+        DISTCU["distances/kernels/<br/>(pairwise_device.cuh)"]:::cuda
     end
 
     GA --> PROTO
@@ -453,7 +457,7 @@ $$
 ## 6. Cross-Cutting Concerns
 
 - **Asynchronous Stream Ordering (`DP10-18`, `DP11-22`, `BUG-15`, `BUG-26`):** GPU strategies no longer invoke `cp.cuda.Stream.null.synchronize()`, and `@time_strategy` defaults to `time.perf_counter()` without forcing `end_evt.synchronize()` on every call. Synchronization occurs implicitly only on D2H copies (`.get()` / `cp.asnumpy()`) or when `use_gpu_events = True` / `PhaseTimer(use_cuda_events=True)` is explicitly requested (`BUG-51`).
-- **Route Topology Bounds (`DP11-19`, `BUG-24`, `BUG-28`):** `resolve_route_bounds(n, context, route_sample)` checks host endpoints (`O(1)`) or `context.is_closed` on GPU batches, returning `(1, n - 1)` for closed depot tours (`CVRP`) and `(0, n)` for open `TSP`/`ATSP` permutations without D2H syncs or sample-cache poisoning.
+- **Route Topology Bounds (`DP11-19`, `BUG-24`, `BUG-28`):** `resolve_route_bounds(n, context, route_sample)` checks host endpoints (`O(1)`) or `context.has_depot_endpoints` on GPU batches, returning `(1, n - 1)` for closed depot tours (`CVRP`) and `(0, n)` for open `TSP`/`ATSP` permutations without D2H syncs or sample-cache poisoning.
 - **AOT Warm-Up & SHA-256 Recompilation (`DP11-21`, `BUG-25`, `BUG-58`):** `load_kernel` hashes `.cu` bytes via SHA-256 to invalidate `_compile_kernel_cached` on live source edits, while `GeneticAlgorithm.warmup` pre-compiles and exercises every step/strategy on `arange(n)` permutations prior to timed runs.
 - **Telemetry Accounting (`BUG-30`):** [`GeneticAlgorithm._collect_strategy_metrics`](../../src/algorithms/metaheuristics/genetic_algorithm.py) sets `_ = context` and sums `h2d_bytes`, `d2h_bytes`, and `kernel_launches` solely across `_all_strategies()`, explicitly **not** re-adding `context._gpu_distances.nbytes`. Instead, `ProblemContext.h2d_bytes` records physical host-to-device uploads inside lazy context accessors, and both [`gpu_base.py::DistanceOperandCache.resolve, DistanceOperandCache.resolve_candidates`](../../src/algorithms/strategies/local_search/gpu_base.py) and [`base.py::EvaluationGPUBase._distance_operands`](../../src/algorithms/strategies/evaluation/base.py) measure `max(0, int(getattr(context, "h2d_bytes", 0)) - before_h2d)` around context lookups—charging the physical upload delta **once** to whichever strategy first triggers the transfer while charging `0` bytes on subsequent cached bindings across sibling strategies and generations.
 - **Test Boundaries:** `tests/algorithms/` covers contracts ([`test_unit_strategy_contracts.py`](../../tests/algorithms/test_unit_strategy_contracts.py)), pipeline composition ([`test_unit_pipeline_steps.py`](../../tests/algorithms/test_unit_pipeline_steps.py)), fail-loud GPU guards ([`test_unit_gpu_strategy_fail_loud.py`](../../tests/algorithms/test_unit_gpu_strategy_fail_loud.py)), GA invariants (`metaheuristics/`), and per-operator CPU/GPU bit-parity (`crossover/`, `evaluation/`, `initialization/`, `local_search/`, `mutation/`), plus `tests/validation/` ([`test_early_stopping.py`](../../tests/validation/test_early_stopping.py), [`test_incremental_checkpoints.py`](../../tests/validation/test_incremental_checkpoints.py)).
