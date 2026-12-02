@@ -19,7 +19,7 @@ Execution within each generation is driven by a composable Step Pipeline:
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
@@ -48,7 +48,7 @@ from utils.phase_timer import PhaseTimer
 from utils.route_helpers import is_gpu_array
 
 if TYPE_CHECKING:
-  from collections.abc import Callable, Mapping, Sequence
+  from collections.abc import Callable, Iterable, Mapping, Sequence
 
   from protocols.algorithm_strategies import (
     CrossoverStrategy,
@@ -223,16 +223,15 @@ class SurvivalStep:
     if state.offspring is None or state.offspring_fitness is None:
       raise RuntimeError("SurvivalStep called before offspring and offspring_fitness were available.")
     owner = getattr(self.survivor_selector, "__self__", None)
-    assessed_fn = getattr(owner, "_select_survivors_assessed", None)
     if (
-      callable(assessed_fn)
+      isinstance(owner, GeneticAlgorithm)
       and state.population_assessment is not None
       and state.offspring_assessment is not None
       and getattr(self.survivor_selector, "__name__", "") == "_select_survivors"
     ):
       state.population, state.fitness, state.population_assessment = timer.measure(
         "survival",
-        assessed_fn,
+        owner._select_survivors_assessed,
         state.population,
         state.population_assessment,
         state.offspring,
@@ -508,7 +507,7 @@ class GeneticAlgorithm:
       self.local_search,
     ]
     for step in self.pipeline:
-      declared = getattr(step, "strategies", None)
+      declared: Callable[[], Iterable[Any]] | None = getattr(step, "strategies", None)
       if callable(declared):
         candidates.extend(declared())
       else:
@@ -563,7 +562,7 @@ class GeneticAlgorithm:
       step_hook(context)
       # Steps warm the strategies they own; recording those identities keeps the
       # per-strategy pass below from compiling (and counting) them a second time.
-      owned = getattr(step, "strategies", None)
+      owned: Callable[[], Iterable[Any]] | None = getattr(step, "strategies", None)
       if callable(owned):
         seen.update(id(strategy) for strategy in owned())
 

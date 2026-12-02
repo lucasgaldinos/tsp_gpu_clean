@@ -14,6 +14,7 @@ from utils.phase_timer import time_strategy
 from utils.route_helpers import ensure_routes_batch, is_gpu_array, restore_routes_shape
 
 if TYPE_CHECKING:
+  from protocols.backend import RawKernel
   from protocols.problem_context import ProblemContext
   from protocols.types import RouteOrRoutes, SeedLike
 
@@ -49,7 +50,7 @@ class _BaseGPUBinPacking(StrategyBase):
     self.max_matrix_dimension: int | None = max_matrix_dimension
     self.max_shared_dimension: int = max_shared_dimension
     self.return_gpu: bool | None = return_gpu
-    self._kernel: Any = None
+    self._kernel: RawKernel | None = None
     self._operands: DistanceOperandCache = DistanceOperandCache()
     self._ws_f64: Any = None
     self._ws_i64: Any = None
@@ -63,7 +64,7 @@ class _BaseGPUBinPacking(StrategyBase):
     self._ws_i64 = None
     self._ws_i32 = None
 
-  def _get_kernel(self) -> Any:
+  def _get_kernel(self) -> RawKernel:
     """Lazily compile and cache ``bin_packing_pack_kernel`` via NVRTC."""
     if self._kernel is None:
       self._kernel = load_kernel("bin_packing.cu", "bin_packing_pack_kernel", __file__)
