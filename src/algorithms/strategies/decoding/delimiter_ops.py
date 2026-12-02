@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from functools import cache
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from protocols.backend import require_gpu
 from utils.gpu_helpers import load_kernel
 from utils.route_helpers import ensure_routes_batch, is_gpu_array, restore_routes_shape
+
+if TYPE_CHECKING:
+  from numpy.typing import NDArray
+
+_STRIP_KERNEL_FILE: str = "vrp_split.cu"
+_STRIP_KERNEL_NAME: str = "strip_depot_delimiters_kernel"
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +64,21 @@ def compact_delimited_route(route_1d: Any) -> np.ndarray:
   return np.ascontiguousarray(compacted, dtype=np.int32)
 
 
+@cache
+def _strip_kernel() -> Any:
+  """Return the compiled `strip_depot_delimiters_kernel`, requested once per process (`BUG-142`).
+
+  `GiantTourEncodeStep.run` calls `strip_depot_delimiters` once per generation inside the timed
+  `decoding` phase, and the per-call `load_kernel` lookup (`.cu` hash plus `.cuh` stats, `BUG-58`/
+  `BUG-141`) was 43-71% of that call. Every strategy keeps its handle in `self._kernel` for the same
+  reason.
+
+  Trade-off: as with every strategy's `self._kernel`, an edit to `vrp_split.cu` or its headers inside a
+  live process is only picked up after a restart; fresh processes are covered by the `BUG-141` digest.
+  """
+  return load_kernel(_STRIP_KERNEL_FILE, _STRIP_KERNEL_NAME, __file__)
+
+
 def strip_depot_delimiters(delimited_routes: Any, n_customers: int) -> Any:
   """Strip depot `0` delimiters from `(N, W)` or `(W,)` routes into `(N, n_customers)`.
 
@@ -74,7 +96,7 @@ def strip_depot_delimiters(delimited_routes: Any, n_customers: int) -> Any:
     d_in = cp.ascontiguousarray(batch, dtype=cp.int32)
     d_out = cp.empty((batch_size, n_customers), dtype=cp.int32)
     if batch_size > 0 and n_customers > 0:
-      kernel = load_kernel("vrp_split.cu", "strip_depot_delimiters_kernel", __file__)
+      kernel = _strip_kernel()
       threads = 128
       blocks = (batch_size + threads - 1) // threads
       kernel(
@@ -84,19 +106,17 @@ def strip_depot_delimiters(delimited_routes: Any, n_customers: int) -> Any:
       )
     return restore_routes_shape(d_out, was_1d)
 
-  batch_np = np.ascontiguousarray(batch, dtype=np.int32)
-  mask = batch_np != 0
-  counts = np.sum(mask, axis=1)
-  bad_rows = np.flatnonzero(counts != n_customers)
+  batch_np: NDArray[np.int32] = np.ascontiguousarray(batch, dtype=np.int32)
+  mask: NDArray[np.bool_] = batch_np != 0
+  counts: NDArray[np.intp] = np.sum(mask, axis=1)
+  bad_rows: NDArray[np.intp] = np.flatnonzero(counts != n_customers)
   if bad_rows.size > 0:
     bad_idx = int(bad_rows[0])
     raise ValueError(
       f"Delimited route at index {bad_idx} contains {int(counts[bad_idx])} non-zero customers, expected {n_customers}"
     )
   out_np = (
-    batch_np[mask].reshape(batch_size, n_customers)
-    if batch_size > 0
-    else np.empty((0, n_customers), dtype=np.int32)
+    batch_np[mask].reshape(batch_size, n_customers) if batch_size > 0 else np.empty((0, n_customers), dtype=np.int32)
   )
   return restore_routes_shape(np.ascontiguousarray(out_np, dtype=np.int32), was_1d)
 
@@ -150,9 +170,7 @@ def score_and_materialize_cpu_batch(
   """Reconstruct `0`-delimited routes and score exact directional costs & violations on CPU."""
   batch_size, n_cust = batch_np.shape
   row_width = n_cust + 1 + buffer_k
-  routes_np: np.ndarray | None = (
-    np.zeros((batch_size, row_width), dtype=np.int32) if materialize_routes else None
-  )
+  routes_np: np.ndarray | None = np.zeros((batch_size, row_width), dtype=np.int32) if materialize_routes else None
   penalized = np.zeros(batch_size, dtype=np.float64)
   unpenalized = np.zeros(batch_size, dtype=np.float64)
   violations = np.zeros(batch_size, dtype=np.float64)
@@ -177,12 +195,14 @@ def score_and_materialize_cpu_batch(
 
     cuts = np.empty(eff_m + 1, dtype=np.int32)
     cuts[eff_m] = n_cust
-    cuts[:eff_m] = cut_buf[m : rem_merges : -1]
+    cuts[:eff_m] = cut_buf[m:rem_merges:-1]
 
     starts = cuts[:-1]
     ends = cuts[1:]
-    r_loads = W[row_idx, ends] - W[row_idx, starts]
-    r_dists = d0[row_idx, starts] + (P[row_idx, ends] - P[row_idx, starts + 1]) + dr[row_idx, ends - 1]
+    r_loads: NDArray[np.int64] = W[row_idx, ends] - W[row_idx, starts]
+    r_dists: NDArray[np.int64] = (
+      d0[row_idx, starts] + (P[row_idx, ends] - P[row_idx, starts + 1]) + dr[row_idx, ends - 1]
+    )
 
     total_unpen = int(np.sum(r_dists))
     total_cap_viol = int(np.sum(np.maximum(0, r_loads - capacity))) if capacity is not None else 0
