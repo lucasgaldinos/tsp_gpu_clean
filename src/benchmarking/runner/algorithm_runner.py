@@ -30,7 +30,7 @@ import numpy as np
 if "CUPY_CACHE_DIR" not in os.environ and not os.access(os.path.expanduser("~"), os.W_OK):
   os.environ["CUPY_CACHE_DIR"] = os.path.join(tempfile.gettempdir(), "cupy_cache")
 
-from data_models.problem import Problem
+from data_models.problem import HCP_PROBLEM_TYPE, Problem
 from protocols.backend import cupy_backend
 from protocols.problem_context import ProblemContext
 from protocols.vrp_strategies import assess_with_evaluator
@@ -94,6 +94,15 @@ def compute_series_stats(arr: np.ndarray, total_successful: int) -> tuple[float,
 def _is_vrp_problem(problem: Problem) -> bool:
   """Return True when ``problem`` is a VRP variant or carries active VRP constraints."""
   return bool(getattr(problem, "is_vrp", False))
+
+
+def gap_reference_cost(problem: Problem, optimal_cost: float | None) -> float | None:
+  """Return the optimum a run's gap is measured against, or ``None`` when the gap is undefined.
+
+  An `HCP` tour costs a count of non-graph edges (cost 0 = Hamiltonian cycle), so a percentage gap is
+  undefined even when the config supplies ``optimal: 0`` or a positive number (`DP18-10`).
+  """
+  return None if problem.problem_type == HCP_PROBLEM_TYPE else optimal_cost
 
 
 def _initialize_results_dict(existing_checkpoint: dict[str, Any] | None = None) -> dict[str, list[Any]]:
@@ -469,6 +478,7 @@ def run_single_algorithm(
     patience = adaptive_patience(problem_size)
 
   is_vrp = _is_vrp_problem(problem)
+  gap_reference = gap_reference_cost(problem, optimal_cost)
   effective_customers: list[int] = (
     problem.default_evolutionary_nodes if len(customers) == problem.dimension else customers
   )
@@ -581,7 +591,7 @@ def run_single_algorithm(
 
       initial_cost = stats["initial_fitness"]
       final_cost = stats["best_fitness"]
-      has_known_optimal = optimal_cost is not None and optimal_cost > 0
+      has_known_optimal = gap_reference is not None and gap_reference > 0
       tour_list = tour.tolist() if hasattr(tour, "tolist") else list(tour)
 
       if is_vrp:
@@ -608,8 +618,8 @@ def run_single_algorithm(
         results["num_vehicles"].append(num_vehicles)
         recorded_final_cost = unpenalized_cost if is_feasible else float("nan")
         gap = (
-          (unpenalized_cost - optimal_cost) / optimal_cost * 100.0
-          if (has_known_optimal and optimal_cost is not None and is_feasible)
+          (unpenalized_cost - gap_reference) / gap_reference * 100.0
+          if (has_known_optimal and gap_reference is not None and is_feasible)
           else np.nan
         )
         initial_feas_raw = stats.get("initial_feasible_cost")
@@ -623,8 +633,8 @@ def run_single_algorithm(
         recorded_initial_cost = initial_cost
         recorded_final_cost = final_cost
         gap = (
-          (final_cost - optimal_cost) / optimal_cost * 100.0
-          if (optimal_cost is not None and optimal_cost > 0)
+          (final_cost - gap_reference) / gap_reference * 100.0
+          if (gap_reference is not None and gap_reference > 0)
           else np.nan
         )
         if math.isfinite(initial_cost) and initial_cost > 0:
@@ -673,7 +683,7 @@ def run_single_algorithm(
         carried_h2d_bytes=carried_h2d_bytes,
         carried_d2h_bytes=carried_d2h_bytes,
         carried_kernel_launches=carried_kernel_launches,
-        has_known_optimal=optimal_cost is not None and optimal_cost > 0,
+        has_known_optimal=gap_reference is not None and gap_reference > 0,
       )
       on_repetition_completed(rep + 1, current_summary)
 
@@ -694,7 +704,7 @@ def run_single_algorithm(
     carried_h2d_bytes=carried_h2d_bytes,
     carried_d2h_bytes=carried_d2h_bytes,
     carried_kernel_launches=carried_kernel_launches,
-    has_known_optimal=optimal_cost is not None and optimal_cost > 0,
+    has_known_optimal=gap_reference is not None and gap_reference > 0,
   )
 
   cost_summary = (

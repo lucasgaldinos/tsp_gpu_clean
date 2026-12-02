@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 from data_models.problem import VALID_PROBLEM_TYPES
 
 from .config_models import AlgorithmConfig, BenchmarkConfig, GAParams, ProblemConfig
-from .config_validation import validate_configs
+from .config_validation import require_positive_optimal, validate_configs
 from .problem_catalog import (
   _resolve_config_problem_type,
   build_problem_configs_from_duckdb,
@@ -179,6 +179,7 @@ def load_problems_config(config_path: str | Path) -> list[ProblemConfig]:
       raise ValueError(
         f"Problem at index {idx} 'optimal' must be a number or null, got {type(raw_optimal).__name__}: {raw_optimal!r}"
       )
+    require_positive_optimal(str(problem_dict["name"]), raw_optimal)
 
     raw_problem_type = problem_dict.get("problem_type")
     problem_type: str | None = None

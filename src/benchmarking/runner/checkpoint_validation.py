@@ -8,6 +8,8 @@ import math
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from data_models.problem import VRP_PROBLEM_TYPES
+
 if TYPE_CHECKING:
   from collections.abc import Sequence
   from pathlib import Path
@@ -23,6 +25,19 @@ REQUIRED_MODULAR_CHECKPOINT_KEYS: tuple[str, ...] = (
   "strategies",
   "algorithm_config",
 )
+
+
+def checkpoint_filename(problem_name: str, algorithm_name: str, problem_type: str | None = None) -> str:
+  """Return the checkpoint file name of one ``(problem, algorithm)`` cell (`DP18-4`, `BUG-123`).
+
+  VRP variants carry their ``problem_type`` (``eil51_CVRP_CPU.json``) so a twin instance stored as both
+  ``TSP`` and ``CVRP`` never reuses the other's checkpoint. Every other type, including an explicit
+  ``TSP``, keeps ``{problem}_{algorithm}.json``, which preserves the names of existing result
+  directories and of the single-type ``ATSP``/``HCP`` instances.
+  """
+  if problem_type is not None and problem_type.upper().strip() in VRP_PROBLEM_TYPES:
+    return f"{problem_name}_{problem_type.upper().strip()}_{algorithm_name}.json"
+  return f"{problem_name}_{algorithm_name}.json"
 
 
 def _resolve_expected_reps(data: dict[str, Any], expected_reps: int | None) -> int | None:
@@ -250,8 +265,16 @@ def _validate_single_checkpoint_compatibility(
   strategy_overrides: Mapping[str, Mapping[str, Any]] | None = None,
   *,
   allow_corrupt: bool = False,
+  expected_problem_type: str | None = None,
+  expected_size: int | None = None,
 ) -> list[str]:
-  """Verify one checkpoint file matches the modular schema and active algorithm configuration."""
+  """Verify one checkpoint file matches the modular schema and active algorithm configuration.
+
+  ``expected_problem_type`` and ``expected_size`` (the identity the config declares) are compared with the
+  ``problem_type`` and ``problem_size`` stored in the checkpoint, so a file written for another problem
+  under the same name is rejected instead of resumed (`BUG-123`). ``None`` skips the comparison, as does a
+  checkpoint that predates the field (a missing ``problem_type`` reads as ``TSP``).
+  """
   try:
     with open(path) as f:
       data: Any = json.load(f)
@@ -279,6 +302,22 @@ def _validate_single_checkpoint_compatibility(
     errors.append(f"{path.name}: problem_name is {data.get('problem_name')!r}, expected {expected_problem!r}")
   if data.get("algorithm") != expected_algorithm:
     errors.append(f"{path.name}: algorithm is {data.get('algorithm')!r}, expected {expected_algorithm!r}")
+  if expected_problem_type is not None:
+    stored_type = str(data.get("problem_type") or "TSP")
+    if stored_type != expected_problem_type:
+      errors.append(
+        f"{path.name}: problem_type is {stored_type!r}, expected {expected_problem_type!r} "
+        "(checkpoint written for a different problem under the same name)"
+      )
+  stored_size = data.get("problem_size")
+  if (
+    expected_size is not None
+    and expected_size > 0
+    and isinstance(stored_size, int)
+    and not isinstance(stored_size, bool)
+    and stored_size != expected_size
+  ):
+    errors.append(f"{path.name}: problem_size is {stored_size!r}, expected {expected_size!r}")
 
   successful_runs = data.get("successful_runs")
   if isinstance(successful_runs, bool) or not isinstance(successful_runs, int) or successful_runs < 0:
@@ -487,7 +526,7 @@ def validate_existing_checkpoints(
     for alg_name in algs_for_problem:
       if alg_name not in algorithm_configs:
         continue
-      checkpoint_path = checkpoint_dir / f"{problem_config.name}_{alg_name}.json"
+      checkpoint_path = checkpoint_dir / checkpoint_filename(problem_config.name, alg_name, problem_config.problem_type)
       if not checkpoint_path.exists():
         continue
       errors.extend(
@@ -503,6 +542,8 @@ def validate_existing_checkpoints(
           local_search_stage=local_search_stage,
           strategy_overrides=strategy_overrides,
           allow_corrupt=allow_corrupt,
+          expected_problem_type=problem_config.problem_type,
+          expected_size=problem_config.size,
         )
       )
 
@@ -516,6 +557,7 @@ __all__ = [
   "_validate_checkpoint_arrays",
   "_validate_single_checkpoint_compatibility",
   "can_resume_checkpoint",
+  "checkpoint_filename",
   "get_remaining_repetitions",
   "is_valid_checkpoint",
   "validate_existing_checkpoints",

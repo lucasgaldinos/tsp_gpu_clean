@@ -177,8 +177,22 @@ def _validate_benchmark(benchmark: BenchmarkConfig) -> list[str]:
   return warnings
 
 
+def require_positive_optimal(problem_name: str, optimal: float | None) -> None:
+  """Reject a non-positive optimum with ``ValueError`` (``None`` means "unknown" and is accepted).
+
+  A gap divides by the optimum, so ``optimal <= 0`` can only produce wrong or infinite gaps; it is an
+  error, never a warning, and mirrors ``problems.schema.json`` (``exclusiveMinimum: 0``).
+  """
+  if optimal is not None and optimal <= 0:
+    raise ValueError(f"Problem '{problem_name}' has invalid optimal: {optimal} (must be > 0)")
+
+
 def _validate_problems(problems: Sequence[ProblemConfig]) -> list[str]:
-  """Validate problem catalogue entries and detect duplicate names."""
+  """Validate problem catalogue entries and detect duplicate names.
+
+  Raises:
+      ValueError: When a problem declares ``optimal <= 0``.
+  """
   warnings: list[str] = []
   if not problems:
     warnings.append("No problems defined in problems.json")
@@ -187,8 +201,7 @@ def _validate_problems(problems: Sequence[ProblemConfig]) -> list[str]:
   for problem in problems:
     if problem.size <= 0:
       warnings.append(f"Problem '{problem.name}' has invalid size: {problem.size} (must be > 0)")
-    if problem.optimal is not None and problem.optimal <= 0:
-      warnings.append(f"Problem '{problem.name}' has invalid optimal: {problem.optimal} (must be > 0)")
+    require_positive_optimal(problem.name, problem.optimal)
 
   problem_names = [p.name for p in problems]
   if len(problem_names) != len(set(problem_names)):
@@ -212,5 +225,6 @@ __all__: list[str] = [
   "_validate_benchmark",
   "_validate_ga_params",
   "_validate_problems",
+  "require_positive_optimal",
   "validate_configs",
 ]

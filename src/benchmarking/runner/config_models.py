@@ -311,9 +311,7 @@ class ProblemConfig:
 
     if self.max_vehicles is not None:
       if isinstance(self.max_vehicles, bool) or not isinstance(self.max_vehicles, int) or self.max_vehicles < 1:
-        raise ValueError(
-          f"Problem '{self.name}' 'max_vehicles' must be an integer >= 1, got {self.max_vehicles!r}"
-        )
+        raise ValueError(f"Problem '{self.name}' 'max_vehicles' must be an integer >= 1, got {self.max_vehicles!r}")
 
     if self.capacity is not None:
       if isinstance(self.capacity, bool) or not isinstance(self.capacity, int) or self.capacity < 1:
@@ -331,12 +329,18 @@ class ProblemConfig:
         )
       self.max_route_distance = float(self.max_route_distance)
 
+  def constraint_overrides(self) -> dict[str, bool | int | float | None]:
+    """Return the declarative constraint fields (`None` when unset), the single source of the field list."""
+    return {
+      "return_to_depot": self.return_to_depot,
+      "max_vehicles": self.max_vehicles,
+      "max_route_distance": self.max_route_distance,
+      "capacity": self.capacity,
+    }
+
   def has_constraint_overrides(self) -> bool:
     """Return True when any declarative VRP constraint override is explicitly set."""
-    return any(
-      val is not None
-      for val in (self.return_to_depot, self.max_vehicles, self.max_route_distance, self.capacity)
-    )
+    return any(val is not None for val in self.constraint_overrides().values())
 
 
 __all__: list[str] = [

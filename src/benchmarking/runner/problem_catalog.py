@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -37,8 +38,22 @@ def _finalize_problem_config(
   existing_by_type: Mapping[tuple[str, str], ProblemConfig],
   existing_by_name: Mapping[str, ProblemConfig],
 ) -> ProblemConfig:
-  """Build one normalized `ProblemConfig` preserving catalogue overrides and optimal fallback."""
+  """Build one normalized `ProblemConfig` preserving catalogue overrides and optimal fallback.
+
+  An entry with constraint overrides (`has_constraint_overrides`) is a variant of the stored instance
+  (for example an open path), so the auto-resolved canonical optimum is withheld and only the entry's
+  explicit `optimal` is kept (`DP17-10`, `BUG-143`).
+  """
   matched_existing = existing_by_type.get((name, parsed_type)) or existing_by_name.get(name)
+  cfg_ptype = _resolve_config_problem_type(
+    parsed_type,
+    disambiguate_twins=disambiguate_twins,
+    matched_existing=matched_existing,
+  )
+  if matched_existing is not None and matched_existing.has_constraint_overrides():
+    # `replace` carries every declared constraint field, so the field list lives only in `ProblemConfig`.
+    return replace(matched_existing, name=name, size=int(dimension), problem_type=cfg_ptype)
+
   optimal: float | None
   if resolved_optimal is not None:
     optimal = float(resolved_optimal)
@@ -46,12 +61,6 @@ def _finalize_problem_config(
     optimal = matched_existing.optimal
   else:
     optimal = None
-
-  cfg_ptype = _resolve_config_problem_type(
-    parsed_type,
-    disambiguate_twins=disambiguate_twins,
-    matched_existing=matched_existing,
-  )
   return ProblemConfig(name=name, optimal=optimal, size=int(dimension), problem_type=cfg_ptype)
 
 

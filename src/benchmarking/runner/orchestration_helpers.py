@@ -32,6 +32,7 @@ _STRATEGY_PARAM_ATTRS: tuple[str, ...] = (
   "max_shared_tour_cities",
   "threads_per_block",
   "mode",
+  "hybrid_threshold",
 )
 
 
@@ -139,10 +140,7 @@ def load_problem_and_optimal(
   has_overrides: bool = problem_config.has_constraint_overrides()
   override_kwargs: dict[str, Any] = {
     "problem_type": problem_config.problem_type,
-    "capacity": problem_config.capacity,
-    "max_vehicles": problem_config.max_vehicles,
-    "max_route_distance": problem_config.max_route_distance,
-    "return_to_depot": problem_config.return_to_depot,
+    **problem_config.constraint_overrides(),
   }
 
   if problem_name in tsp_path_map and problem_config.problem_type is None and not has_overrides:

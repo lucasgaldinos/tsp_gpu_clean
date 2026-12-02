@@ -379,7 +379,7 @@ def run_single_problem_phase(
       local_search_stage=local_search_stage,
       param_overrides=param_overrides,
       strategy_overrides=strategy_overrides,
-      checkpoint_path=checkpoint_manager.get_checkpoint_path(problem_name, alg_name),
+      checkpoint_path=checkpoint_manager.get_checkpoint_path(problem_name, alg_name, problem_config.problem_type),
       release_gpu_fn=release_gpu_fn,
     )
     if cell_result is not None:
@@ -402,6 +402,7 @@ def run_single_problem_phase(
     problem_analysis.to_dict(),
     checkpoint_manager,
     problem_metadata=problem.to_metadata_dict(optimal_cost),
+    problem_type=problem_config.problem_type,
   )
   del problem
   gc.collect()

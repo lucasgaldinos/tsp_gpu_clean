@@ -26,6 +26,7 @@ from benchmarking.runner.config_loader import (
   ProblemConfig,
   build_problem_configs_from_tsp_files,
   load_all_configs,
+  load_problems_config,
   validate_configs,
 )
 
@@ -156,11 +157,6 @@ def test_validate_configs_accepts_fixture_configs(fixture_configs: dict[str, Any
       "Problem 'burma14' has invalid size: 0 (must be > 0)",
       id="problem_size_zero",
     ),
-    pytest.param(
-      "problem_optimal_zero",
-      "Problem 'burma14' has invalid optimal: 0.0 (must be > 0)",
-      id="problem_optimal_zero",
-    ),
     pytest.param("duplicate_problems", "Duplicate problem names found", id="duplicate_problems"),
     pytest.param(
       "unknown_algorithm_class",
@@ -188,6 +184,41 @@ def test_validate_configs_reports_each_violation(
   # Assert
   assert len(warnings) == 1, f"expected exactly one warning for {case}, got {warnings}"
   assert expected in warnings[0]
+
+
+@pytest.mark.parametrize("optimal", [0.0, -1.0])
+def test_validate_configs_rejects_non_positive_optimal_as_an_error(
+  fixture_configs: dict[str, Any], optimal: float
+) -> None:
+  """WHAT: `optimal <= 0` in the problem catalogue.
+
+  WHY: a gap divides by the optimum, and `problems.schema.json` says `exclusiveMinimum: 0`; a warning in
+  a returned list let the report run with a meaningless reference.
+  EXPECTED: `ValueError` naming the problem, not an entry of the warning list.
+  """
+  mutated = _copy_configs(fixture_configs)
+  mutated["problems"][0] = replace(mutated["problems"][0], optimal=optimal)
+  with pytest.raises(ValueError, match=r"Problem 'burma14' has invalid optimal: .* \(must be > 0\)"):
+    validate_configs(mutated)
+
+
+@pytest.mark.parametrize("optimal", [0, -5, 0.0])
+def test_load_problems_config_rejects_non_positive_optimal(tmp_path: Path, optimal: float) -> None:
+  """WHAT: `problems.json` with `optimal <= 0` loaded by the report path (which never calls `validate_configs`).
+
+  EXPECTED: `ValueError` naming the problem; `null` and positive optima still load.
+  """
+  (tmp_path / "problems.json").write_text(
+    json.dumps({"problems": [{"name": "burma14", "size": 14, "optimal": optimal}]}), encoding="utf-8"
+  )
+  with pytest.raises(ValueError, match=r"Problem 'burma14' has invalid optimal"):
+    load_problems_config(tmp_path)
+
+  (tmp_path / "problems.json").write_text(
+    json.dumps({"problems": [{"name": "burma14", "size": 14, "optimal": 3323}, {"name": "x", "size": 5}]}),
+    encoding="utf-8",
+  )
+  assert [p.optimal for p in load_problems_config(tmp_path)] == [3323.0, None]
 
 
 @pytest.mark.parametrize("case", ["mutation_zero", "mutation_one", "patience_none", "two_opt_zero"])
