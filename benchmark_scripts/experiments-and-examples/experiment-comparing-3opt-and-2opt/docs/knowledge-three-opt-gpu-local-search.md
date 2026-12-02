@@ -1,14 +1,13 @@
 ---
 title: "GPU 3-Opt Local Search: Candidate-List Pruning, C3 Rotation Mapping, and Empirical Trade-Offs vs. 2-Opt"
 description: >
-  Architectural and empirical analysis of the GPU 3-opt CUDA kernel family
-  (`three_opt_common.cuh`, `three_opt_batch.cu`, `three_opt_multi_move.cu`,
-  `three_opt_single.cu`) and `LocalSearchGPUThreeOpt`: Bentley's zero-scratch
-  3-reversal identity across all 7 non-identity reconnections, the pigeonhole
-  Pass A/B candidate-list scan with exact C3 rotation mapping and non-negative
-  lower-bound pruning, Pascal GP107 shared-memory bounds, and empirical 2-opt vs.
-  3-opt results across TSPLIB instances (`d198` through `si535`, with `gr666` in
-  progress).
+  Architectural and empirical analysis of the GPU 3-opt CUDA kernels. Covers the
+  TSP tour family (`three_opt_common.cuh`, `three_opt_batch.cu`,
+  `three_opt_multi_move.cu`, `three_opt_single.cu`, class `LocalSearchGPUTourThreeOpt`):
+  Bentley's zero-scratch 3-reversal identity across all 7 non-identity reconnections,
+  the pigeonhole Pass A/B candidate-list scan with exact C3 rotation mapping,
+  non-negative lower-bound pruning, Pascal GP107 shared-memory bounds, and 2-opt vs.
+  3-opt results on TSPLIB instances (`d198` through `si535`, `gr666` in progress).
 created: 2026-11-24
 status: final
 author:
@@ -26,12 +25,25 @@ modifications:
           analyzed the lower-bound guard and shared-memory layout, and evaluated
           empirical 2-opt vs. 3-opt benchmark checkpoints (`d198`–`si535` completed
           at 10 repetitions; `gr666` partial).
+  - date_modified: 2026-11-30
+    modifications:
+      - description: >
+          Task 18.4: the operator moved from the experiment folder into the core as
+          `LocalSearchGPUTourThreeOpt` (`local_search/three_opt_gpu.py`, kernels under
+          `local_search/kernels/`); links now point to the core paths, the experiment-local distance helper
+          became `gpu_edge_distance`, and the block election uses the shared warp-shuffle
+          argmin (smallest thread index on ties) instead of a serial `tid == 0` tail.
+          Benchmark numbers in §4 were measured with the experiment-local kernels.
+          On 2026-12-01 the experiment-local copies were restored as a frozen oracle
+          (`../gpu_three_opt.py`, `../kernels/`): the original `ThreeOpt_*` entries in
+          `configs/algorithms.json` load them through `module`, and each has a `*_core` twin
+          using `LocalSearchGPUTourThreeOpt` with identical parameters.
 related_files:
-  - "[three_opt_common.cuh](../kernels/three_opt_common.cuh)"
-  - "[three_opt_batch.cu](../kernels/three_opt_batch.cu)"
-  - "[three_opt_multi_move.cu](../kernels/three_opt_multi_move.cu)"
-  - "[three_opt_single.cu](../kernels/three_opt_single.cu)"
-  - "[gpu_three_opt.py](../gpu_three_opt.py)"
+  - "[three_opt_common.cuh](../../../../src/algorithms/strategies/local_search/kernels/three_opt_common.cuh)"
+  - "[three_opt_batch.cu](../../../../src/algorithms/strategies/local_search/kernels/three_opt_batch.cu)"
+  - "[three_opt_multi_move.cu](../../../../src/algorithms/strategies/local_search/kernels/three_opt_multi_move.cu)"
+  - "[three_opt_single.cu](../../../../src/algorithms/strategies/local_search/kernels/three_opt_single.cu)"
+  - "[three_opt_gpu.py](../../../../src/algorithms/strategies/local_search/three_opt_gpu.py)"
   - "[algorithms.json](../configs/algorithms.json)"
   - "[benchmark.json](../configs/benchmark.json)"
   - "[problems.json](../configs/problems.json)"
@@ -82,7 +94,7 @@ Following Bentley's (1992) three-reversal block-swap identity, reversing the con
 
 $$(S_1' S_2')' = (S_2')' (S_1')' = S_2 S_1$$
 
-Similarly, $(S_1 S_2')' = S_2 S_1'$ (Case 6), $(S_1' S_2)' = S_2' S_1$ (Case 7), and $(S_1 S_2)' = S_2' S_1'$ (Case 3). Inside [three_opt_common.cuh::three_opt_apply_reconnection](../kernels/three_opt_common.cuh), this decomposes every reconnection into at most three cooperative reversals:
+Similarly, $(S_1 S_2')' = S_2 S_1'$ (Case 6), $(S_1' S_2)' = S_2' S_1$ (Case 7), and $(S_1 S_2)' = S_2' S_1'$ (Case 3). Inside [three_opt_common.cuh::three_opt_apply_reconnection](../../../../src/algorithms/strategies/local_search/kernels/three_opt_common.cuh), this decomposes every reconnection into at most three cooperative reversals:
 
 1. **Steps 1 & 2 are strictly disjoint:** `[i+1, j]` and `[j+1, k]` share zero array indices. All threads in the CUDA block execute both reversals cooperatively with **one single `__syncthreads()`** barrier afterward.
 2. **Step 3 completes block swaps in-place:** Cases `{3, 5, 6, 7}` reverse `[i+1, k]` cooperatively after that barrier, followed by one `__syncthreads()`.
@@ -90,7 +102,7 @@ Similarly, $(S_1 S_2')' = S_2 S_1'$ (Case 6), $(S_1' S_2)' = S_2' S_1$ (Case 7),
 
 ## 2. Candidate-List Pass A/B Pruning and $C_3$ Rotation Mapping
 
-Inside [three_opt_common.cuh::three_opt_scan_neighborhood](../kernels/three_opt_common.cuh), candidate-list mode (`candidate_k = 20`) replaces the $\Theta(n^3)$ triple loop with a three-stage per-anchor scan for each city $a = \text{tour}[i]$ and its successor $b = \text{tour}[(i+1) \bmod n]$:
+Inside [three_opt_common.cuh::three_opt_scan_neighborhood](../../../../src/algorithms/strategies/local_search/kernels/three_opt_common.cuh), candidate-list mode (`candidate_k = 20`) replaces the $\Theta(n^3)$ triple loop with a three-stage per-anchor scan for each city $a = \text{tour}[i]$ and its successor $b = \text{tour}[(i+1) \bmod n]$:
 
 1. **2-opt seeding:** Scans `cand_a[0..cand_k-1]` to seed `s_deltas[tid]` with all candidate 2-opt moves (`case=1`), ensuring 3-opt strictly subsumes candidate-list 2-opt.
 2. **Pass A (`d(a, v1) < d(a, b)`):** Walks `cand_a` in sorted nearest-neighbor order, breaking immediately (`break`) once `d(a, v1) >= d(a, b)`, and pairs each qualifying $v_1$ with $v_2 \in \text{cand}_b[0..\text{eff\_inner}-1]$.
@@ -106,7 +118,7 @@ By the **pigeonhole principle**, at least one removed edge $e_m$ must be paired 
 
 ### 2.2 Cyclic Case Assignment and Or-Opt-1 Relocations
 
-Once anchor $i$ picks $(v_1, v_2)$ at tour positions $(p_1, p_2)$, [three_opt_common.cuh::three_opt_eval_cyclic_pair](../kernels/three_opt_common.cuh) measures clockwise offsets from $i$:
+Once anchor $i$ picks $(v_1, v_2)$ at tour positions $(p_1, p_2)$, [three_opt_common.cuh::three_opt_eval_cyclic_pair](../../../../src/algorithms/strategies/local_search/kernels/three_opt_common.cuh) measures clockwise offsets from $i$:
 
 $$\text{rel}_1 = (p_1 - i) \bmod n, \qquad \text{rel}_2 = (p_2 - i) \bmod n$$
 
@@ -158,11 +170,11 @@ Whenever `lb >= s_deltas[tid]`, the third global matrix fetch is skipped complet
 
 ### Shared-Memory Budget and Coordinate Fallback
 
-In [gpu_three_opt.py::_shared_mem_bytes](../gpu_three_opt.py), each block (`block_size <= 256`) allocates:
+In [three_opt_gpu.py::_shared_mem_bytes](../../../../src/algorithms/strategies/local_search/three_opt_gpu.py), each block (`block_size <= 256`) allocates:
 
 $$\text{SMEM}_{\text{3-opt}} = \underbrace{5 \cdot \text{block\_size} \cdot 4}_{\text{5 KB at } B=256} + \begin{cases} 2 \cdot n \cdot 4 & \text{if } n \le 4{,}096 \\ 0 & \text{otherwise} \end{cases}$$
 
-For $n \le 4{,}096$, caching both `s_tour[n]` and `s_edge[n]` keeps total SMEM at $\le 5{,}120 + 32{,}768 = 37{,}888\text{ B} < 49{,}152\text{ B}$ (Pascal GP107 / GTX 1050 48 KB limit; contrast 2-opt's `11_520` full-tour ceiling and $T=2048$ window tiling in [analysis-gpu-distance-and-shared-memory-limits.md](../../../../documentation/knowledge-base/analysis-gpu-distance-and-shared-memory-limits.md)). For $n > 4{,}096$, `use_shared_tour = 0` keeps dynamic SMEM fixed at **5 KB** and spills `edge_buf` to global scratch `d_edge_costs`. When `distances == nullptr` (`n > max_matrix_dimension`), `three_opt_dist` delegates to [pairwise_device.cuh::gpu_pairwise_distance](../../../../src/distances/kernels/pairwise_device.cuh).
+For $n \le 4{,}096$, caching both `s_tour[n]` and `s_edge[n]` keeps total SMEM at $\le 5{,}120 + 32{,}768 = 37{,}888\text{ B} < 49{,}152\text{ B}$ (Pascal GP107 / GTX 1050 48 KB limit; contrast 2-opt's `11_520` full-tour ceiling and $T=2048$ window tiling in [analysis-gpu-distance-and-shared-memory-limits.md](../../../../documentation/knowledge-base/analysis-gpu-distance-and-shared-memory-limits.md)). For $n > 4{,}096$, `use_shared_tour = 0` keeps dynamic SMEM fixed at **5 KB** (plus about 0.4 KB of static election scratch in `three_opt_elect_best`) and spills `edge_buf` to global scratch `d_edge_costs`. When `distances == nullptr` (`n > max_matrix_dimension`), `gpu_edge_distance` delegates to [pairwise_device.cuh::gpu_edge_distance](../../../../src/distances/kernels/pairwise_device.cuh).
 
 ## 4. Empirical Analysis: 3-Opt vs. 2-Opt (`batch` vs. `multi_move`)
 
@@ -208,7 +220,7 @@ Across the 6 completed instances (geometric mean speedup relative to `TwoOpt_Bat
 > [!IMPORTANT]
 > **Why `ThreeOpt_Batch_GPU` Exhibits a Severe Runtime Blowup (and Worse Quality on `att532`):**
 > `ThreeOpt_Batch_GPU` suffers a **double multiplicative penalty**:
-> 1. **Per-generation $\Theta(n k^2)$ scan $\times 10$ unconditional passes:** At $k = 20$, each 3-opt pass scans up to $2 \cdot k^2 = 800$ candidate pairs per city (plus $3\text{–}4$ cases), pushing per-generation wall time from `4.3–10.3 ms` (2-opt) to `99.5–397.5 ms` (3-opt)—and `LocalSearchGPUThreeOpt._improve_grid` launches all `max_iterations = 10` passes unconditionally even when a tour converges early.
+> 1. **Per-generation $\Theta(n k^2)$ scan $\times 10$ unconditional passes:** At $k = 20$, each 3-opt pass scans up to $2 \cdot k^2 = 800$ candidate pairs per city (plus $3\text{–}4$ cases), pushing per-generation wall time from `4.3–10.3 ms` (2-opt) to `99.5–397.5 ms` (3-opt)—and `LocalSearchGPUTourThreeOpt._improve_grid` launches all `max_iterations = 10` passes unconditionally even when a tour converges early.
 > 2. **Single-move nibbling inflates generation count by $8\times\text{–}11\times$:** Applying only *one* steepest move per pass allows at most 10 moves per generation across hundreds of cities. On `att532`, `ThreeOpt_Batch_GPU` runs **163.1 generations** (`1,631` passes, `27.39 s`) versus **14.6 generations** (`146` passes, `3.61 s`) for `ThreeOpt_MultiMove_GPU`, yet stalls at **2.09% gap** vs. **0.85%** because slow single-move progress trips early-stopping patience before reaching 3-opt local optima.
 
 ### 4.3 Practical Deployment Trade-Offs

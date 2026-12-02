@@ -2,7 +2,10 @@
 """GPU-only 3-opt vs 2-opt multi-move experiment runner.
 
 Delegates CLI parsing and orchestration to `cli.benchmark.main` while keeping
-all configs, the custom GPU 3-opt operator/kernel, and `results/` inside this folder.
+all configs and `results/` inside this folder. The 2-opt operator and the `*_core` 3-opt
+twins are core strategies (`LocalSearchGPUTourTwoOpt`, `LocalSearchGPUTourThreeOpt`) resolved
+through `STRATEGY_REGISTRY`; the original 3-opt entries load the frozen experiment copy
+`gpu_three_opt.py::LocalSearchGPUThreeOpt` through `module`, so `results/` stays reproducible.
 
 Usage:
     uv run python .../experiment-comparing-3opt-and-2opt/compare_3opt_2opt_runner.py --dry-run

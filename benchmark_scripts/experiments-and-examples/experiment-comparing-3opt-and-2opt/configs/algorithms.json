@@ -15,7 +15,7 @@
       },
       "strategies": {
         "initialization": {
-          "class": "InitializationGPURandom",
+          "class": "InitializationGPUPermRandom",
           "params": {
             "return_gpu": true
           }
@@ -57,7 +57,7 @@
       },
       "strategies": {
         "initialization": {
-          "class": "InitializationGPURandom",
+          "class": "InitializationGPUPermRandom",
           "params": {
             "return_gpu": true
           }
@@ -99,7 +99,7 @@
       },
       "strategies": {
         "initialization": {
-          "class": "InitializationGPURandom",
+          "class": "InitializationGPUPermRandom",
           "params": {
             "return_gpu": true
           }
@@ -133,6 +133,48 @@
         }
       }
     },
+    "ThreeOpt_Batch_GPU_core": {
+      "metaheuristic": "GeneticAlgorithm",
+      "use_gpu": true,
+      "description": "Device-resident GPU memetic GA with candidate-list single-steepest batched 3-opt (core LocalSearchGPUTourThreeOpt twin of ThreeOpt_Batch_GPU)",
+      "params": {
+        "local_search_stage": "post_mutation"
+      },
+      "strategies": {
+        "initialization": {
+          "class": "InitializationGPUPermRandom",
+          "params": {
+            "return_gpu": true
+          }
+        },
+        "selection": {
+          "class": "SelectionGPUTournament",
+          "params": {
+            "k": 5
+          }
+        },
+        "crossover": {
+          "class": "CrossoverGPUPermOrder"
+        },
+        "mutation": {
+          "class": "MutationGPUPermSwap"
+        },
+        "local_search": {
+          "class": "LocalSearchGPUTourThreeOpt",
+          "params": {
+            "mode": "batch",
+            "max_iterations": 10,
+            "candidate_k": 20
+          }
+        },
+        "evaluation": {
+          "class": "EvaluationGPUCost",
+          "params": {
+            "return_gpu": true
+          }
+        }
+      }
+    },
     "ThreeOpt_MultiMove_GPU": {
       "metaheuristic": "GeneticAlgorithm",
       "use_gpu": true,
@@ -142,7 +184,7 @@
       },
       "strategies": {
         "initialization": {
-          "class": "InitializationGPURandom",
+          "class": "InitializationGPUPermRandom",
           "params": {
             "return_gpu": true
           }
@@ -176,6 +218,48 @@
         }
       }
     },
+    "ThreeOpt_MultiMove_GPU_core": {
+      "metaheuristic": "GeneticAlgorithm",
+      "use_gpu": true,
+      "description": "Device-resident GPU memetic GA with candidate-list disjoint multi-move 3-opt (core LocalSearchGPUTourThreeOpt twin of ThreeOpt_MultiMove_GPU)",
+      "params": {
+        "local_search_stage": "post_mutation"
+      },
+      "strategies": {
+        "initialization": {
+          "class": "InitializationGPUPermRandom",
+          "params": {
+            "return_gpu": true
+          }
+        },
+        "selection": {
+          "class": "SelectionGPUTournament",
+          "params": {
+            "k": 5
+          }
+        },
+        "crossover": {
+          "class": "CrossoverGPUPermOrder"
+        },
+        "mutation": {
+          "class": "MutationGPUPermSwap"
+        },
+        "local_search": {
+          "class": "LocalSearchGPUTourThreeOpt",
+          "params": {
+            "mode": "multi_move",
+            "max_iterations": 10,
+            "candidate_k": 20
+          }
+        },
+        "evaluation": {
+          "class": "EvaluationGPUCost",
+          "params": {
+            "return_gpu": true
+          }
+        }
+      }
+    },
     "ThreeOpt_Batch_GPU_less_candidates": {
       "metaheuristic": "GeneticAlgorithm",
       "use_gpu": true,
@@ -185,7 +269,7 @@
       },
       "strategies": {
         "initialization": {
-          "class": "InitializationGPURandom",
+          "class": "InitializationGPUPermRandom",
           "params": {
             "return_gpu": true
           }
@@ -220,6 +304,49 @@
         }
       }
     },
+    "ThreeOpt_Batch_GPU_less_candidates_core": {
+      "metaheuristic": "GeneticAlgorithm",
+      "use_gpu": true,
+      "description": "Device-resident GPU memetic GA with candidate-list single-steepest batched 3-opt (candidate_k=20, inner_candidate_k=6) (core LocalSearchGPUTourThreeOpt twin of ThreeOpt_Batch_GPU_less_candidates)",
+      "params": {
+        "local_search_stage": "post_mutation"
+      },
+      "strategies": {
+        "initialization": {
+          "class": "InitializationGPUPermRandom",
+          "params": {
+            "return_gpu": true
+          }
+        },
+        "selection": {
+          "class": "SelectionGPUTournament",
+          "params": {
+            "k": 5
+          }
+        },
+        "crossover": {
+          "class": "CrossoverGPUPermOrder"
+        },
+        "mutation": {
+          "class": "MutationGPUPermSwap"
+        },
+        "local_search": {
+          "class": "LocalSearchGPUTourThreeOpt",
+          "params": {
+            "mode": "batch",
+            "max_iterations": 10,
+            "candidate_k": 20,
+            "inner_candidate_k": 6
+          }
+        },
+        "evaluation": {
+          "class": "EvaluationGPUCost",
+          "params": {
+            "return_gpu": true
+          }
+        }
+      }
+    },
     "ThreeOpt_MultiMove_GPU_less_candidates": {
       "metaheuristic": "GeneticAlgorithm",
       "use_gpu": true,
@@ -229,7 +356,7 @@
       },
       "strategies": {
         "initialization": {
-          "class": "InitializationGPURandom",
+          "class": "InitializationGPUPermRandom",
           "params": {
             "return_gpu": true
           }
@@ -249,6 +376,49 @@
         "local_search": {
           "module": "../gpu_three_opt.py",
           "class": "LocalSearchGPUThreeOpt",
+          "params": {
+            "mode": "multi_move",
+            "max_iterations": 10,
+            "candidate_k": 20,
+            "inner_candidate_k": 6
+          }
+        },
+        "evaluation": {
+          "class": "EvaluationGPUCost",
+          "params": {
+            "return_gpu": true
+          }
+        }
+      }
+    },
+    "ThreeOpt_MultiMove_GPU_less_candidates_core": {
+      "metaheuristic": "GeneticAlgorithm",
+      "use_gpu": true,
+      "description": "Device-resident GPU memetic GA with candidate-list disjoint multi-move 3-opt (candidate_k=20, inner_candidate_k=6) (core LocalSearchGPUTourThreeOpt twin of ThreeOpt_MultiMove_GPU_less_candidates)",
+      "params": {
+        "local_search_stage": "post_mutation"
+      },
+      "strategies": {
+        "initialization": {
+          "class": "InitializationGPUPermRandom",
+          "params": {
+            "return_gpu": true
+          }
+        },
+        "selection": {
+          "class": "SelectionGPUTournament",
+          "params": {
+            "k": 5
+          }
+        },
+        "crossover": {
+          "class": "CrossoverGPUPermOrder"
+        },
+        "mutation": {
+          "class": "MutationGPUPermSwap"
+        },
+        "local_search": {
+          "class": "LocalSearchGPUTourThreeOpt",
           "params": {
             "mode": "multi_move",
             "max_iterations": 10,
