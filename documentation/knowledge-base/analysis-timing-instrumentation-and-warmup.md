@@ -45,7 +45,7 @@ related_files:
   - "[gpu_helpers.py](../../src/utils/gpu_helpers.py)"
   - "[pipeline_steps.py](../../src/algorithms/pipeline_steps.py)"
   - "[guide-gpu-cpu-comparison-methodology.md](./guide-gpu-cpu-comparison-methodology.md)"
-  - "[analysis-gpu-two-opt-dispatch-and-reduction.md](./analysis-gpu-two-opt-dispatch-and-reduction.md)"
+  - "[analysis-2opt-gpu-dispatch-and-reduction.md](./analysis-2opt-gpu-dispatch-and-reduction.md)"
   - "[analysis-host-side-sampling-bottlenecks.md](./analysis-host-side-sampling-bottlenecks.md)"
   - "[plan-reorganization-and-typing.plan.md](../../documents_tcc/plan/plan-reorganization-and-typing.plan.md)"
   - "[table-of-symbols.plan.md](../../documents_tcc/plan/table-of-symbols.plan.md)"

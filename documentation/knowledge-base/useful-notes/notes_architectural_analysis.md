@@ -31,6 +31,10 @@ modifications:
           by symbol references so the note survives kernel reorganization, a Table of Symbols
           was added, and the former "Remaining Questions" section became a resolution log with
           the residual gaps that are still open.
+  - date_modified: 2026-12-01
+    modifications:
+      - description: >
+          Renamed the depot-endpoint preservation constraint to has_depot_endpoints.
 related_files:
   - "[analysis-gpu-ga-strategies-coalescing-and-divergence.md](../analysis-gpu-ga-strategies-coalescing-and-divergence.md)"
   - "[analysis-crossover-gpu-architecture-and-scaling.md](../analysis-crossover-gpu-architecture-and-scaling.md)"
@@ -44,7 +48,7 @@ related_files:
   - "[inversion_mutation.cu](../../../src/algorithms/strategies/mutation/kernels/inversion_mutation.cu)"
   - "[cost_calculator.cu](../../../src/algorithms/strategies/evaluation/kernels/cost_calculator.cu)"
   - "[two_opt_batch.cu](../../../src/algorithms/strategies/local_search/kernels/two_opt_batch.cu)"
-  - "[two_opt_common.cuh](../../../src/distances/kernels/two_opt_common.cuh)"
+  - "[two_opt_common.cuh](../../../src/algorithms/strategies/local_search/kernels/two_opt_common.cuh)"
   - "[plan-reorganization-and-typing.plan.md](../../../documents_tcc/plan/plan-reorganization-and-typing.plan.md)"
   - "[table-of-symbols.plan.md](../../../documents_tcc/plan/table-of-symbols.plan.md)"
 tags:
@@ -152,7 +156,7 @@ Three further limitations compounded it:
   is reached only at $n = 6144$.
 - Semantics aligned with the CPU: `rng.choice(..., replace=False)` (strict cuts inside
   $[1, n-2]$ for closed routes), disjoint pairing $(2k, 2k+1)$ sharing the same cuts, and
-  `is_closed` preservation. **Constraint:** for identical parents and cuts, the GPU
+  preservation of the depot endpoints (`has_depot_endpoints`). **Constraint:** for identical parents and cuts, the GPU
   offspring must stay bit-identical to `CrossoverCPUPermOrder`.
 
 **Measured outcome.** Before: `CrossoverGPUPermOrder` won by 11.2× at $n = 52$, tied near

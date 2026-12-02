@@ -26,10 +26,10 @@ modifications:
           two_opt_batch.cu/two_opt_single.cu vs. 2OPT-A cooperative 256-thread block reversal.
 related_files:
   - "[analysis-gpu-ga-strategies-coalescing-and-divergence.md](./analysis-gpu-ga-strategies-coalescing-and-divergence.md)"
-  - "[analysis-gpu-2opt-performance-modeling.md](./analysis-gpu-2opt-performance-modeling.md)"
-  - "[analysis-gpu-2opt-reduction-strategies.md](./analysis-gpu-2opt-reduction-strategies.md)"
-  - "[analysis-gpu-2opt-kernel-benchmarking.md](./analysis-gpu-2opt-kernel-benchmarking.md)"
-  - "[analysis-gpu-2opt-literature-attribution.md](./analysis-gpu-2opt-literature-attribution.md)"
+  - "[analysis-2opt-gpu-performance-modeling.md](./analysis-2opt-gpu-performance-modeling.md)"
+  - "[analysis-2opt-gpu-reduction-strategies.md](./analysis-2opt-gpu-reduction-strategies.md)"
+  - "[analysis-2opt-gpu-kernel-benchmarking.md](./analysis-2opt-gpu-kernel-benchmarking.md)"
+  - "[analysis-2opt-gpu-literature-attribution.md](./analysis-2opt-gpu-literature-attribution.md)"
   - "[two_opt_single.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_single.cu)"
 tags:
   - analysis/gpu
@@ -272,14 +272,14 @@ Each choice creates **cascading trade-offs** affecting performance:
 
 The following sections analyze this design against alternatives:
 
-- **[Section 0](./analysis-gpu-2opt-performance-modeling.md#0-mathematical-foundation-unified-performance-model):** Unified performance model (hardware params, occupancy, speedup formula)
+- **[Section 0](./analysis-2opt-gpu-performance-modeling.md#0-mathematical-foundation-unified-performance-model):** Unified performance model (hardware params, occupancy, speedup formula)
 - **[Section 2](#2-serial-baseline-foundation-for-comparison):** Serial baseline (foundation for comparison, CPU vectorization)
 - **[Section 3](#3-strategy-1-rocki--suda-2013--data-parallelism-with-on_cities2-threads):** Rocki & Suda (2013) — $O(n_{cities}^2)$ threads, GPU reduction
-- **[Section 4](./analysis-gpu-2opt-kernel-benchmarking.md#4-strategy-2-outer-loop-parallelization--fixed-thread-count):** Outer loop parallelization — 256 threads, shared memory reduction
-- **[Section 5](./analysis-gpu-2opt-reduction-strategies.md#5-strategy-3-hybrid-cpu-gpu-reduction):** Hybrid CPU-GPU — 256 threads, CPU reduction
-- **[Section 6](./analysis-gpu-2opt-kernel-benchmarking.md#6-side-by-side-cuda-code-comparison-q2-complete-answer):** Side-by-side CUDA code comparison (answers Q2)
-- **[Section 7](./analysis-gpu-2opt-reduction-strategies.md#7-when-does-cpu-reduction-matter-q1-complete-answer):** When does CPU reduction matter? (answers Q1)
-- **[Section 8](./analysis-gpu-2opt-literature-attribution.md#8-attribution-literature-search-and-novelty-assessment-q3-complete-answer):** Attribution and novelty (answers Q3)
+- **[Section 4](./analysis-2opt-gpu-kernel-benchmarking.md#4-strategy-2-outer-loop-parallelization--fixed-thread-count):** Outer loop parallelization — 256 threads, shared memory reduction
+- **[Section 5](./analysis-2opt-gpu-reduction-strategies.md#5-strategy-3-hybrid-cpu-gpu-reduction):** Hybrid CPU-GPU — 256 threads, CPU reduction
+- **[Section 6](./analysis-2opt-gpu-kernel-benchmarking.md#6-side-by-side-cuda-code-comparison-q2-complete-answer):** Side-by-side CUDA code comparison (answers Q2)
+- **[Section 7](./analysis-2opt-gpu-reduction-strategies.md#7-when-does-cpu-reduction-matter-q1-complete-answer):** When does CPU reduction matter? (answers Q1)
+- **[Section 8](./analysis-2opt-gpu-literature-attribution.md#8-attribution-literature-search-and-novelty-assessment-q3-complete-answer):** Attribution and novelty (answers Q3)
 - **Section 9:** Mathematical foundations (answers Q4, Q5)
 - **Section 10:** Table of symbols
 - **Section 11:** Summary and recommendations
@@ -485,7 +485,7 @@ $$
 This ~10× gap is explained by:
 
 - **5× from parallelism** (256 threads vs 1 core)
-- **2.8× from bandwidth** (112 GB/s vs 40 GB/s) - see [Section 0.4](./analysis-gpu-2opt-performance-modeling.md#04-performance-model-memory-bound-analysis) for detailed bandwidth analysis
+- **2.8× from bandwidth** (112 GB/s vs 40 GB/s) - see [Section 0.4](./analysis-2opt-gpu-performance-modeling.md#04-performance-model-memory-bound-analysis) for detailed bandwidth analysis
 - Total: $5 \times 2.8 = 14\times$ (roughly matches measured 10.6×)
 
 #### **Code Artifacts**
@@ -622,7 +622,7 @@ $$
 - **Ideal:** All $\frac{n_{cities}^2}{2}$ evaluations in parallel (hardware limited)
 - **Practical:** Fixed threads (e.g., 256) each handle $\frac{n_{cities}^2}{512}$ evaluations
 
-**Three Parallelization Strategies:** (Detailed in [Section 3](#3-strategy-1-rocki--suda-2013--data-parallelism-with-on_cities2-threads), [Section 4](./analysis-gpu-2opt-kernel-benchmarking.md#4-strategy-2-outer-loop-parallelization--fixed-thread-count), [Section 5](./analysis-gpu-2opt-reduction-strategies.md#5-strategy-3-hybrid-cpu-gpu-reduction))
+**Three Parallelization Strategies:** (Detailed in [Section 3](#3-strategy-1-rocki--suda-2013--data-parallelism-with-on_cities2-threads), [Section 4](./analysis-2opt-gpu-kernel-benchmarking.md#4-strategy-2-outer-loop-parallelization--fixed-thread-count), [Section 5](./analysis-2opt-gpu-reduction-strategies.md#5-strategy-3-hybrid-cpu-gpu-reduction))
 
 **Speedup Potential:**
 
@@ -823,14 +823,14 @@ Formula Verification (Q5):
 
 1. **Full SM Utilization (per wave):** All 5 SMs are active during each wave → 100% hardware utilization *within* each wave
 2. **Sequential Waves:** Despite full parallelism per wave, 439 waves must execute *sequentially* → creates serialization bottleneck
-3. **Hardware Constraint:** $N_{\text{SM}} = 5$ SMs limit concurrent threads to 10,240, regardless of problem size (see [Section 0.1](./analysis-gpu-2opt-performance-modeling.md#01-hardware-parameters))
+3. **Hardware Constraint:** $N_{\text{SM}} = 5$ SMs limit concurrent threads to 10,240, regardless of problem size (see [Section 0.1](./analysis-2opt-gpu-performance-modeling.md#01-hardware-parameters))
 4. **Scaling Problem:** As $n_{\text{cities}}$ increases, waves scale as $O(n_{\text{cities}}^2)$ → time also scales as $O(n_{\text{cities}}^2)$
 
 **Key Insight:** Despite maximum parallelism **within each wave**, the **439 sequential waves** create serialization overhead.
 
 ### 3.4 Complexity Analysis
 
-(Uses work distribution model from [Section 0.2](./analysis-gpu-2opt-performance-modeling.md#02-algorithm-parameters))
+(Uses work distribution model from [Section 0.2](./analysis-2opt-gpu-performance-modeling.md#02-algorithm-parameters))
 
 **Thread count:** $N_{\text{threads,Rocki}} = \frac{n_{\text{cities}}(n_{\text{cities}}-1)}{2} \approx \frac{n_{\text{cities}}^2}{2}$ threads
 
@@ -967,7 +967,7 @@ For detailed architectural analysis, memory bandwidth comparisons, and the full 
 
 This document establishes the architecture taxonomy and serial/Rocki baselines:
 
-- **Theoretical Performance Modeling**: Full occupancy derivations and mathematical models in [analysis-gpu-2opt-performance-modeling.md](./analysis-gpu-2opt-performance-modeling.md).
-- **Reduction Strategies & Host Transfer**: Block reduction and CPU break-even thresholds in [analysis-gpu-2opt-reduction-strategies.md](./analysis-gpu-2opt-reduction-strategies.md).
-- **CUDA Kernel Implementation & Anchors**: Outer-loop kernel source, line anchors, and TSPLIB microbenchmarks in [analysis-gpu-2opt-kernel-benchmarking.md](./analysis-gpu-2opt-kernel-benchmarking.md).
-- **Literature Attribution & Synthesis**: Academic lineage, Fujimoto comparison, and scale guidelines in [analysis-gpu-2opt-literature-attribution.md](./analysis-gpu-2opt-literature-attribution.md).
+- **Theoretical Performance Modeling**: Full occupancy derivations and mathematical models in [analysis-2opt-gpu-performance-modeling.md](./analysis-2opt-gpu-performance-modeling.md).
+- **Reduction Strategies & Host Transfer**: Block reduction and CPU break-even thresholds in [analysis-2opt-gpu-reduction-strategies.md](./analysis-2opt-gpu-reduction-strategies.md).
+- **CUDA Kernel Implementation & Anchors**: Outer-loop kernel source, line anchors, and TSPLIB microbenchmarks in [analysis-2opt-gpu-kernel-benchmarking.md](./analysis-2opt-gpu-kernel-benchmarking.md).
+- **Literature Attribution & Synthesis**: Academic lineage, Fujimoto comparison, and scale guidelines in [analysis-2opt-gpu-literature-attribution.md](./analysis-2opt-gpu-literature-attribution.md).

@@ -7,8 +7,9 @@ description: >
   generation, the exact $\mathcal{O}(1)$-per-pair vectorized formula for sampling two
   distinct integers from $[a, b)$, why vectorizing only the GPU variant breaks the
   `OX-A`/`SWAP-A`/`INV-A` bit-identity invariants, and why the topology contract must
-  move from heuristic inference (`_has_depot_endpoints`, `_is_closed_cache`) to a
-  canonical `ProblemContext` property (`BUG-24`, `DP11-19`, `DP11-20`).
+  move from heuristic inference (the removed positional heuristic `_has_depot_endpoints(route)`
+  and the `_is_closed_cache` probe) to a canonical `ProblemContext` property,
+  `has_depot_endpoints` (`BUG-24`, `DP11-19`, `DP11-20`).
 created: 2026-11-10
 status: final
 author:
@@ -33,6 +34,12 @@ modifications:
           configurations at $n = 52$), the verbatim `_mutation_bounds` docstring with its
           `route_helpers.py:31-39` anchor, and the `order_crossover.py:227-233` anchor for
           the dimension-keyed `_is_closed_cache` probe.
+  - date_modified: 2026-12-01
+    modifications:
+      - description: >
+          Renamed the topology field to has_depot_endpoints in the canonical-property and
+          verification sections, and disambiguated the removed positional heuristic
+          _has_depot_endpoints(route) from the declared field.
 related_files:
   - "[order_crossover.py](../../src/algorithms/strategies/crossover/order_crossover.py)"
   - "[swap_mutation.py](../../src/algorithms/strategies/mutation/swap_mutation.py)"
@@ -311,7 +318,7 @@ Two defects compound:
 
 Closure is a property of the **problem formulation**, not of the current array contents. It belongs next to `problem_type` and `dimension`:
 
-- `ProblemContext.is_closed` (or `Problem.is_closed`), derived once from `problem.problem_type in ("CVRP", "TSPTW")` or from an explicit depot field written by the loader.
+- `ProblemContext.has_depot_endpoints`, declared by the problem: depot-bounded `[0, ..., 0]` layouts (`CVRP`, and `DCVRP` with `return_to_depot=True`) are `True`. The value is never inferred from the array contents, and the removed positional heuristic `_has_depot_endpoints(route)` is not the same thing.
 - Zero D2H transfers: no `d_parents[0, 0].get()` probe.
 - Zero heuristic: a value comparison can no longer decide an algorithmic branch.
 - Zero cache invalidation: an immutable per-problem property cannot be poisoned by a warm-up payload of any shape.
@@ -330,7 +337,7 @@ grep -rn "rng.choice(np.arange" src/algorithms/strategies/ --exclude-dir=__pycac
 
 # 3. Topology comes from the problem, not from array contents
 grep -rn "_is_closed_cache" src/ --exclude-dir=__pycache__                   # expect 0
-grep -rn "context.is_closed" src/                                            # expect >= 4
+grep -rn 'getattr(context, "has_depot_endpoints"' src/ --include=*.py        # expect 3: route_helpers.py::resolve_route_bounds (2), ::resolve_route_topology (1)
 ```
 
 ---

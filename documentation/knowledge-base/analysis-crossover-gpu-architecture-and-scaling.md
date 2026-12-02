@@ -48,6 +48,10 @@ modifications:
           Cross-referenced companion deep dive on shared-memory crossover formats
           (analysis-crossover-shared-memory-formats.md) comparing Format A direct byte array
           versus Format B bitpacked bitmap mechanics.
+  - date_modified: 2026-12-01
+    modifications:
+      - description: >
+          Renamed the topology flag in the prevention rules to has_depot_endpoints.
 related_files:
   - "[order_crossover.py](../../src/algorithms/strategies/crossover/order_crossover.py)"
   - "[order_crossover.cu](../../src/algorithms/strategies/crossover/kernels/order_crossover.cu)"
@@ -1043,8 +1047,8 @@ Furthermore, notice that inspecting `d_parents[0, 0].get()` and `d_parents[0, -1
 
 To prevent cache poisoning and eliminate hidden host synchronizations:
 
-1. **Explicit Context Metadata (`ProblemContext.is_closed`)**:
-   Topology flags must be defined declaratively in the problem specification (`Problem.is_closed` via `ProblemContext`) rather than inferred by inspecting array contents at runtime (`DP11-10`, `OX-A`). This completely removes runtime heuristic sniffing and eliminates all synchronous `.get()` D2H transfers from the hot path.
+1. **Explicit Context Metadata (`ProblemContext.has_depot_endpoints`)**:
+   Topology flags must be defined declaratively in the problem specification (`ProblemContext.has_depot_endpoints`) rather than inferred by inspecting array contents at runtime (`DP11-10`, `OX-A`). This completely removes runtime heuristic sniffing and eliminates all synchronous `.get()` D2H transfers from the hot path.
 2. **Permutation-Valid Warm-Up Payloads**:
    Whenever execution warm-up passes are dispatched, input arrays must be initialized with structurally valid permutations (e.g. `cp.stack([cp.arange(n, dtype=cp.int32) for _ in range(pop_size)])`) reflecting the actual target problem topology (open or closed), ensuring all runtime invariants are strictly satisfied.
 

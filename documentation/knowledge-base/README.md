@@ -91,7 +91,7 @@ related_files:
   - "[analysis-timing-instrumentation-and-warmup.md](./analysis-timing-instrumentation-and-warmup.md)"
   - "[analysis-host-sync-drain-and-mitigations.md](./analysis-host-sync-drain-and-mitigations.md)"
   - "[analysis-host-side-sampling-bottlenecks.md](./analysis-host-side-sampling-bottlenecks.md)"
-  - "[analysis-gpu-two-opt-dispatch-and-reduction.md](./analysis-gpu-two-opt-dispatch-and-reduction.md)"
+  - "[analysis-2opt-gpu-dispatch-and-reduction.md](./analysis-2opt-gpu-dispatch-and-reduction.md)"
   - "[analysis-gpu-multi-move-conflict-resolution.md](./analysis-gpu-multi-move-conflict-resolution.md)"
   - "[analysis-gpu-ga-strategies-coalescing-and-divergence.md](./analysis-gpu-ga-strategies-coalescing-and-divergence.md)"
   - "[guide-local-search-pipeline-stages.md](../guide-local-search-pipeline-stages.md)"
@@ -141,16 +141,17 @@ Curated technical reference articles, mathematical derivations, and engineering 
 
 ## 2. Parallel 2-opt local search and GPU reductions
 
-- [analysis-gpu-2opt-performance-modeling.md](./analysis-gpu-2opt-performance-modeling.md) — Symbol table, Pascal GP107 hardware bounds, and analytical runtime/occupancy modeling for 2-opt.
-- [analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md) — Architectural comparison of HybridNaive, HybridOptimized, and FullGPU 2-opt execution pipelines.
-- [analysis-gpu-2opt-reduction-strategies.md](./analysis-gpu-2opt-reduction-strategies.md) — Shared-memory tree reductions, warp-shuffle argmin patterns, and CUB integration trade-offs.
-- [analysis-gpu-2opt-kernel-benchmarking.md](./analysis-gpu-2opt-kernel-benchmarking.md) — Micro-benchmark methodology, empirical speedup profiles, and synchronization overhead isolation.
-- [analysis-gpu-2opt-literature-attribution.md](./analysis-gpu-2opt-literature-attribution.md) — Mapping implemented CUDA 2-opt choices to Rocki & Suda (2012, 2013) and O'Neil & Burtscher (2015).
-- [analysis-gpu-2opt-integration-postmortem.md](./analysis-gpu-2opt-integration-postmortem.md) — Engineering postmortem on integrating GPU 2-opt into the modular strategy pipeline.
-- [analysis-gpu-two-opt-dispatch-and-reduction.md](./analysis-gpu-two-opt-dispatch-and-reduction.md) — Dispatch defects in `LocalSearchGPUTourTwoOpt._improve_grid`: candidate-list bypass and per-generation `h2d_bytes` growth, `int(tour.max())` D2H stalls, dead `s_tour` shared memory in candidate mode, serial `while (left < right)` reversals and one-candidate-per-thread compression in `two_opt_multi_move.cu`, the missing `tour_idx >= num_tours` guard, and the `O(block_size)` serial reduction tail (`BUG-27`, `BUG-29`).
+- [analysis-2opt-gpu-performance-modeling.md](./analysis-2opt-gpu-performance-modeling.md) — Symbol table, Pascal GP107 hardware bounds, and analytical runtime/occupancy modeling for 2-opt.
+- [analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md) — Architectural comparison of HybridNaive, HybridOptimized, and FullGPU 2-opt execution pipelines.
+- [analysis-2opt-gpu-reduction-strategies.md](./analysis-2opt-gpu-reduction-strategies.md) — Shared-memory tree reductions, warp-shuffle argmin patterns, and CUB integration trade-offs.
+- [analysis-2opt-gpu-kernel-benchmarking.md](./analysis-2opt-gpu-kernel-benchmarking.md) — Micro-benchmark methodology, empirical speedup profiles, and synchronization overhead isolation.
+- [analysis-2opt-gpu-literature-attribution.md](./analysis-2opt-gpu-literature-attribution.md) — Mapping implemented CUDA 2-opt choices to Rocki & Suda (2012, 2013) and O'Neil & Burtscher (2015).
+- [analysis-2opt-gpu-integration-postmortem.md](./analysis-2opt-gpu-integration-postmortem.md) — Engineering postmortem on integrating GPU 2-opt into the modular strategy pipeline.
+- [analysis-2opt-gpu-dispatch-and-reduction.md](./analysis-2opt-gpu-dispatch-and-reduction.md) — Dispatch defects in `LocalSearchGPUTourTwoOpt._improve_grid`: candidate-list bypass and per-generation `h2d_bytes` growth, `int(tour.max())` D2H stalls, dead `s_tour` shared memory in candidate mode, serial `while (left < right)` reversals and one-candidate-per-thread compression in `two_opt_multi_move.cu`, the missing `tour_idx >= num_tours` guard, and the `O(block_size)` serial reduction tail (`BUG-27`, `BUG-29`).
 - [analysis-gpu-multi-move-conflict-resolution.md](./analysis-gpu-multi-move-conflict-resolution.md) — Thread-0 greedy disjoint multi-move conflict resolution shared across `two_opt_multi_move.cu` and `three_opt_multi_move.cu` (Rocki & Suda 2012, 2013): `!(tk < mi || mk < ti)` overlap invalidation, `tour[0]` invariance, $\mathcal{O}(\text{block\_size})$ candidate compression, cooperative block reversals (`BUG-29`, `2OPT-A`), and empirical 2-opt/3-opt multi-move vs. `batch` results.
 - [analysis-gpu-reduction-patterns.md](./analysis-gpu-reduction-patterns.md) — Deep-dive reference on parallel reduction bug root causes, warp masks, and VRP operator scope.
 - [analysis-gpu-performance-bottlenecks.md](./analysis-gpu-performance-bottlenecks.md) — Profiling host-device transfer bottlenecks, python dispatch overhead, and kernel occupancy limits.
+- [analysis-3opt.md](./analysis-3opt.md) — 3-opt move anatomy, the redundancy of the exhaustive scan (multiplicity model and closed forms), the GPU cost of the three-edge cases, why mutation tests cannot see cases 1 to 3, and topology limits for open paths and ATSP.
 
 ## 3. Metaheuristics, problem formulations, and software design
 

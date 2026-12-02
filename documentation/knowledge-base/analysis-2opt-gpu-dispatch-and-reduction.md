@@ -33,15 +33,19 @@ modifications:
           $\log_2(\text{block\_size}) - 3$ tree barriers and then re-derives the same
           minimum serially, and it pays them even on converged passes where
           `s_deltas[0] >= 0` means no move will be applied.
+  - date_modified: 2026-12-01
+    modifications:
+      - description: >
+          Renamed the topology flag in the preferred resolution to has_depot_endpoints.
 related_files:
   - "[two_opt.py](../../src/algorithms/strategies/local_search/two_opt.py)"
   - "[two_opt_batch.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_batch.cu)"
   - "[two_opt_single.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_single.cu)"
   - "[two_opt_multi_move.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_multi_move.cu)"
-  - "[two_opt_common.cuh](../../src/distances/kernels/two_opt_common.cuh)"
+  - "[two_opt_common.cuh](../../src/algorithms/strategies/local_search/kernels/two_opt_common.cuh)"
   - "[problem_context.py](../../src/protocols/problem_context.py)"
-  - "[analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md)"
-  - "[analysis-gpu-2opt-reduction-strategies.md](./analysis-gpu-2opt-reduction-strategies.md)"
+  - "[analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md)"
+  - "[analysis-2opt-gpu-reduction-strategies.md](./analysis-2opt-gpu-reduction-strategies.md)"
   - "[analysis-gpu-ga-strategies-coalescing-and-divergence.md](./analysis-gpu-ga-strategies-coalescing-and-divergence.md)"
   - "[analysis-timing-instrumentation-and-warmup.md](./analysis-timing-instrumentation-and-warmup.md)"
   - "[table-of-symbols.plan.md](../../documents_tcc/plan/table-of-symbols.plan.md)"
@@ -209,7 +213,7 @@ device reduction plus a device-wide sync.
 Two clean resolutions:
 
 - **Preferred (`DP11-19`/`DP10-20`)**: derive `largest_node` from problem metadata
-  (`problem.dimension - 1`) or from `context.is_closed`/`problem_type`, never from the
+  (`problem.dimension - 1`) or from `context.has_depot_endpoints`/`problem_type`, never from the
   live batch. A dense TSP tour always satisfies `largest_node == n - 1`.
 - **Fallback**: hoist the check out of the per-generation path by validating the route
   width once when the problem is bound, not when the strategy runs.

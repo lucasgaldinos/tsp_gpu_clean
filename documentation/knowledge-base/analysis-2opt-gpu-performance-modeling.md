@@ -20,10 +20,10 @@ modifications:
           from total shared memory per SM (M_shared,SM = 96 KB), reconciled symbol notation
           to B and N_SM across all performance equations, and standardized multi-letter subscripts.
 related_files:
-  - "[analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md)"
-  - "[analysis-gpu-2opt-reduction-strategies.md](./analysis-gpu-2opt-reduction-strategies.md)"
-  - "[analysis-gpu-2opt-kernel-benchmarking.md](./analysis-gpu-2opt-kernel-benchmarking.md)"
-  - "[analysis-gpu-2opt-literature-attribution.md](./analysis-gpu-2opt-literature-attribution.md)"
+  - "[analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md)"
+  - "[analysis-2opt-gpu-reduction-strategies.md](./analysis-2opt-gpu-reduction-strategies.md)"
+  - "[analysis-2opt-gpu-kernel-benchmarking.md](./analysis-2opt-gpu-kernel-benchmarking.md)"
+  - "[analysis-2opt-gpu-literature-attribution.md](./analysis-2opt-gpu-literature-attribution.md)"
   - "[two_opt_single.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_single.cu)"
 tags:
   - analysis/gpu
@@ -255,7 +255,7 @@ $$
 
 **Speedup vs Serial CPU (NumPy vectorized):**
 
-Serial NumPy baseline: $T_{\text{serial}} \approx 1800 \mu s$ (for $n_{\text{cities}} = 3000$) - see [Section 2.1.1](./analysis-gpu-2opt-parallel-architectures.md#211-cpu-vectorization-numpy-simdavx2-speedup)
+Serial NumPy baseline: $T_{\text{serial}} \approx 1800 \mu s$ (for $n_{\text{cities}} = 3000$) - see [Section 2.1.1](./analysis-2opt-gpu-parallel-architectures.md#211-cpu-vectorization-numpy-simdavx2-speedup)
 $$
 \text{Speedup} = \frac{T_{\text{serial}}}{T_{\text{total}}} = \frac{1800}{170} \approx 10.6\times
 $$
@@ -286,10 +286,10 @@ $$
 
 **Applications Throughout Document:**
 
-- **[Section 3.4](./analysis-gpu-2opt-parallel-architectures.md#34-complexity-analysis)**: Rocki's $O(n_{\text{cities}}^2)$ thread approach complexity
-- **[Section 4.4](./analysis-gpu-2opt-kernel-benchmarking.md#44-why-256-threads-q4-answer-with-occupancy-formula)**: Occupancy calculation and thread count justification
-- **[Section 5.2](./analysis-gpu-2opt-reduction-strategies.md#52-timing-breakdown-q1-partial-answer)**: Hybrid CPU-GPU timing breakdown
-- **[Section 7.2](./analysis-gpu-2opt-reduction-strategies.md#72-cpu-reduction-time-formula)**: CPU reduction analysis and break-even points
+- **[Section 3.4](./analysis-2opt-gpu-parallel-architectures.md#34-complexity-analysis)**: Rocki's $O(n_{\text{cities}}^2)$ thread approach complexity
+- **[Section 4.4](./analysis-2opt-gpu-kernel-benchmarking.md#44-why-256-threads-q4-answer-with-occupancy-formula)**: Occupancy calculation and thread count justification
+- **[Section 5.2](./analysis-2opt-gpu-reduction-strategies.md#52-timing-breakdown-q1-partial-answer)**: Hybrid CPU-GPU timing breakdown
+- **[Section 7.2](./analysis-2opt-gpu-reduction-strategies.md#72-cpu-reduction-time-formula)**: CPU reduction analysis and break-even points
 
 **Prediction:** RTX 3090 should achieve ~160 μs / 137 ≈ **1.2 μs** kernel time for $n_{\text{cities}} = 3000$
 
@@ -579,7 +579,7 @@ This directly answers **Q5**: Visualizations are not decorative—they are **ann
 
 This document provides the mathematical foundation for the GPU 2-Opt Local Search Suite:
 
-- **Parallel Architectures & Baselines**: Detailed design space taxonomy and NumPy SIMD baseline in [analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md).
-- **Reduction Strategies & Thresholds**: Shared memory, warp shuffle, and host-device break-even analysis in [analysis-gpu-2opt-reduction-strategies.md](./analysis-gpu-2opt-reduction-strategies.md).
-- **Kernel Benchmarking & Implementations**: CUDA C++ code comparisons, kernel anchors, and profiling in [analysis-gpu-2opt-kernel-benchmarking.md](./analysis-gpu-2opt-kernel-benchmarking.md).
-- **Academic Attribution & Decision Guide**: Prior art appraisal, novelty analysis, and selection matrix in [analysis-gpu-2opt-literature-attribution.md](./analysis-gpu-2opt-literature-attribution.md).
+- **Parallel Architectures & Baselines**: Detailed design space taxonomy and NumPy SIMD baseline in [analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md).
+- **Reduction Strategies & Thresholds**: Shared memory, warp shuffle, and host-device break-even analysis in [analysis-2opt-gpu-reduction-strategies.md](./analysis-2opt-gpu-reduction-strategies.md).
+- **Kernel Benchmarking & Implementations**: CUDA C++ code comparisons, kernel anchors, and profiling in [analysis-2opt-gpu-kernel-benchmarking.md](./analysis-2opt-gpu-kernel-benchmarking.md).
+- **Academic Attribution & Decision Guide**: Prior art appraisal, novelty analysis, and selection matrix in [analysis-2opt-gpu-literature-attribution.md](./analysis-2opt-gpu-literature-attribution.md).

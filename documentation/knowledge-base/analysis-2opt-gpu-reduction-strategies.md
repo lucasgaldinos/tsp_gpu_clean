@@ -19,10 +19,10 @@ modifications:
           Clarified Pascal GP107 hardware shared memory limits (M_shared,block = 48 KB vs
           M_shared,SM = 96 KB) relative to block shared memory tree reduction requirements.
 related_files:
-  - "[analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md)"
-  - "[analysis-gpu-2opt-performance-modeling.md](./analysis-gpu-2opt-performance-modeling.md)"
-  - "[analysis-gpu-2opt-kernel-benchmarking.md](./analysis-gpu-2opt-kernel-benchmarking.md)"
-  - "[analysis-gpu-2opt-literature-attribution.md](./analysis-gpu-2opt-literature-attribution.md)"
+  - "[analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md)"
+  - "[analysis-2opt-gpu-performance-modeling.md](./analysis-2opt-gpu-performance-modeling.md)"
+  - "[analysis-2opt-gpu-kernel-benchmarking.md](./analysis-2opt-gpu-kernel-benchmarking.md)"
+  - "[analysis-2opt-gpu-literature-attribution.md](./analysis-2opt-gpu-literature-attribution.md)"
   - "[two_opt_single.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_single.cu)"
 tags:
   - analysis/gpu
@@ -153,7 +153,7 @@ def improve_tour_hybrid(tour_gpu, distances_gpu, n):
 
 ### 5.2 Timing Breakdown (Q1 Partial Answer)
 
-(Detailed performance model in [Section 0.4](./analysis-gpu-2opt-performance-modeling.md#04-performance-model-memory-bound-analysis) and [Section 0.5](./analysis-gpu-2opt-performance-modeling.md#05-speedup-formula-synthesis))
+(Detailed performance model in [Section 0.4](./analysis-2opt-gpu-performance-modeling.md#04-performance-model-memory-bound-analysis) and [Section 0.5](./analysis-2opt-gpu-performance-modeling.md#05-speedup-formula-synthesis))
 
 ```text
 Hybrid Execution Timeline (n=3000):
@@ -266,7 +266,7 @@ This section provides the **mathematical analysis** of when the $O(n^2)$ CPU red
 
 ### 7.2 CPU Reduction Time Formula
 
-(Builds on performance model from [Section 0.5](./analysis-gpu-2opt-performance-modeling.md#05-speedup-formula-synthesis))
+(Builds on performance model from [Section 0.5](./analysis-2opt-gpu-performance-modeling.md#05-speedup-formula-synthesis))
 
 **Algorithm:** `numpy.argmin()` performs linear scan:
 
@@ -574,7 +574,7 @@ __device__ void atomic_min_float(float* address, float val) {
 
 This document resolves the reduction bottleneck and host-device trade-offs:
 
-- **Theoretical Performance Modeling**: Occupancy models and memory-bound derivations in [analysis-gpu-2opt-performance-modeling.md](./analysis-gpu-2opt-performance-modeling.md).
-- **Parallel Architectures & Baselines**: Design taxonomy and serial baselines in [analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md).
-- **Kernel Benchmarking & Code**: Side-by-side CUDA code, kernel anchors, and profiling in [analysis-gpu-2opt-kernel-benchmarking.md](./analysis-gpu-2opt-kernel-benchmarking.md).
-- **Literature Attribution & Synthesis**: Academic lineage, Fujimoto comparison, and scale guidelines in [analysis-gpu-2opt-literature-attribution.md](./analysis-gpu-2opt-literature-attribution.md).
+- **Theoretical Performance Modeling**: Occupancy models and memory-bound derivations in [analysis-2opt-gpu-performance-modeling.md](./analysis-2opt-gpu-performance-modeling.md).
+- **Parallel Architectures & Baselines**: Design taxonomy and serial baselines in [analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md).
+- **Kernel Benchmarking & Code**: Side-by-side CUDA code, kernel anchors, and profiling in [analysis-2opt-gpu-kernel-benchmarking.md](./analysis-2opt-gpu-kernel-benchmarking.md).
+- **Literature Attribution & Synthesis**: Academic lineage, Fujimoto comparison, and scale guidelines in [analysis-2opt-gpu-literature-attribution.md](./analysis-2opt-gpu-literature-attribution.md).

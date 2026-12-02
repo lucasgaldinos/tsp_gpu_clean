@@ -27,7 +27,7 @@ related_files:
   - "[guide-cuda-warp-primitives-and-intrinsics.md](./guide-cuda-warp-primitives-and-intrinsics.md)"
   - "[guide-cuda-hardware-bitwise-and-registers.md](./guide-cuda-hardware-bitwise-and-registers.md)"
   - "[analysis-gpu-memory-latency-and-occupancy.md](./analysis-gpu-memory-latency-and-occupancy.md)"
-  - "[analysis-gpu-two-opt-dispatch-and-reduction.md](./analysis-gpu-two-opt-dispatch-and-reduction.md)"
+  - "[analysis-2opt-gpu-dispatch-and-reduction.md](./analysis-2opt-gpu-dispatch-and-reduction.md)"
 tags:
   - algorithm/crossover
   - algorithm/genetic-algorithm

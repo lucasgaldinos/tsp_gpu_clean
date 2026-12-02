@@ -20,6 +20,22 @@ modifications:
           explaining how strategy classes, modules, and CUDA kernels map across single,
           multi-variant, and universal routing problems, cross-linked with
           python-typing-and-architecture.instructions.md.
+  - date_modified: 2026-12-01
+    modifications:
+      - description: >
+          Defined Closed and Open by topology, distinct from has_depot_endpoints; named the 3-opt
+          Tour classes ...ThreeOptClosed; replaced open TSP with `TSP`/`ATSP` with `return_to_depot=False`
+          (no separate open-TSP type; `DP18-7` revised, the OTSP type was abandoned); marked HCP as not accepted yet;
+          Task 18.12 made the 3-opt Tour classes accept open paths and restored the unqualified names
+          `LocalSearchCPUTourThreeOpt` / `LocalSearchGPUTourThreeOpt` (the `...Closed` names were interim).
+  - date_modified: 2026-12-03
+    modifications:
+      - description: >
+          HCP moved from "not accepted yet" to accepted through the symmetric `Tour` classes
+          (Task 18.14, `DP18-10`: 0/1 reduction to TSP). Added the `Asymmetric` 3-opt pair
+          (Task 18.13, `DP18-9`; open paths and depot-bounded topologies still rejected, Task
+          18.29), the intra-route `Route` 3-opt classes and their `hybrid_threshold` parameter
+          (Tasks 18.18 and 18.19, `DP18-15`), and the HCP cycle-rate reporting (`DP18-19`).
 related_files:
   - "[README.md](./README.md)"
   - "[python-typing-and-architecture.instructions.md](../../.agents/rules/python-typing-and-architecture.instructions.md)"
@@ -52,10 +68,10 @@ This guide defines the canonical classification and naming architecture for evol
 
 ## 1. Why Problem-Acronym Naming Breaks on Multi-Variant Solvers
 
-Routing benchmarks classify instances under Operations Research problem labels (`TSP`, `ATSP`, `HCP`, `SOP`, `CVRP`, `OVRP`, `DCVRP`, `VRPTW`). However, evolutionary and local-search operators do **not** bind 1-to-1 to those problem labels:
+Routing benchmarks classify instances under Operations Research problem labels (`TSP`, `ATSP`, `HCP` (not accepted yet), `SOP`, `CVRP`, `OVRP`, `DCVRP`, `VRPTW`). However, evolutionary and local-search operators do **not** bind 1-to-1 to those problem labels:
 
 1. **Combinatorial Subset Explosion ($2^M$ Problem Subsets):**
-   With $M = 8$ problem types, there are $2^8 - 1 = 255$ non-empty subsets of compatible problems. Standard $\mathcal{O}(1)$ `2-opt` edge-reversal (Croes, 1958) is valid on symmetric `TSP` and `HCP`, but invalid as an $\mathcal{O}(1)$ move on `ATSP` because reversing segment $(\pi_i, \dots, \pi_j)$ flips directed arc weights $d(u, v) \ne d(v, u)$. Similarly, a closed-depot savings or local-search kernel may apply to `CVRP` and `DCVRP` while excluding `OVRP`. Concatenating problem acronyms (`LocalSearchGPUTwoOptTSPHCP` or `...CVRPDCVRP`) produces brittle names that break whenever a new compatible variant (such as `MDVRP`) is added.
+   With $M = 8$ problem types, there are $2^8 - 1 = 255$ non-empty subsets of compatible problems. Standard $\mathcal{O}(1)$ `2-opt` edge-reversal (Croes, 1958) is valid on symmetric `TSP` (and on `HCP`, accepted since Task 18.14 through the 0/1 reduction to TSP, `DP18-10`; see [plan-three-opt-and-cohort-integrity.plan.md §Lote 3b](../../documents_tcc/plan/plan-three-opt-and-cohort-integrity.plan.md#lote-3b--suporte-a-hcp-task-1814)), but invalid as an $\mathcal{O}(1)$ move on `ATSP` because reversing segment $(\pi_i, \dots, \pi_j)$ flips directed arc weights $d(u, v) \ne d(v, u)$. Similarly, a closed-depot savings or local-search kernel may apply to `CVRP` and `DCVRP` while excluding `OVRP`. Concatenating problem acronyms (`LocalSearchGPUTwoOptTSPHCP` or `...CVRPDCVRP`) produces brittle names that break whenever a new compatible variant (such as `MDVRP`) is added.
 2. **Cross-Family Chromosome Reuse (Giant-Tour VRP):**
    Under the Giant-Tour + Split paradigm (Prins, 2004; Vidal et al., 2012), a `CVRP`, `OVRP`, or `DCVRP` chromosome is stored as a depot-free customer permutation of shape `(N, n - 1)`. Standard permutation operators—Order Crossover (`OX`) and Inversion Mutation—solve both `TSP` and Giant-Tour `VRP` without modification. Tagging `OX` with a `TSP` suffix (`CrossoverGPUOrderTSP`) would falsely imply incompatibility with VRP pipelines.
 
@@ -104,10 +120,16 @@ Compute-bound and device-resident strategies expose explicit `CPU` and `GPU` cla
 
 | Infix | Tensor / Graph Structure | Compatible Problem Families | Canonical Example |
 | :--- | :--- | :--- | :--- |
-| **`ø` (Omitted)** | Polymorphic across representations (`(N, n)`, `(N, n - 1)`, and `(N, n + K_{\max})`) or representation-independent fitness arrays `(N,)` | All (`TSP`, `ATSP`, `HCP`, `CVRP`, `OVRP`, `DCVRP`) | `EvaluationGPUCost`, `SelectionGPUTournament` |
-| **`Perm`** | Customer/node permutation `(N, k)` with no `0` depot delimiters | `TSP`, `ATSP`, `HCP`, **and** VRP Giant-Tours (`CVRP`, `OVRP`, `DCVRP`, `VRPTW`) | `CrossoverGPUPermOrder`, `CrossoverGPUPermPartiallyMapped`, `MutationGPUPermInversion`, `MutationGPUPermSwap` |
-| **`Tour`** | Single-vehicle Hamiltonian tour `(N, n)` (closed cycle or open path) whose moves depend on tour edge adjacency | Single-tour routing (`TSP`, `HCP`, open `TSP`, or `ATSP` when qualified) | `LocalSearchGPUTourTwoOpt`, `InitializationGPUTourNearestNeighbor` |
-| **`Route`** | Explicit `0`-delimited multi-vehicle partition `[0, r_1..., 0, r_2..., 0]` of shape `(N, n + K_{\max})` | Multi-route VRP (`CVRP`, `OVRP`, `DCVRP`, Bounded-Fleet $K_{\max}$, `VRPTW`) | `CrossoverGPURouteRBX`, `MutationGPURouteRelocate`, `MutationGPURouteSwap`, `LocalSearchGPURouteTwoOptStar` |
+| **`ø` (Omitted)** | Polymorphic across representations (`(N, n)`, `(N, n - 1)`, and `(N, n + K_{\max})`) or representation-independent fitness arrays `(N,)` | All accepted types (`TSP`, `ATSP`, `CVRP`, `OVRP`, `DCVRP`) | `EvaluationGPUCost`, `SelectionGPUTournament` |
+| **`Perm`** | Customer/node permutation `(N, k)` with no `0` depot delimiters | `TSP`, `ATSP`, **and** VRP Giant-Tours (`CVRP`, `OVRP`, `DCVRP`, `VRPTW`); `HCP` is not a `Perm` problem (it runs through the `Tour` classes) | `CrossoverGPUPermOrder`, `CrossoverGPUPermPartiallyMapped`, `MutationGPUPermInversion`, `MutationGPUPermSwap` |
+| **`Tour`** | Single-vehicle Hamiltonian tour `(N, n)` (closed cycle or open path) whose moves depend on tour edge adjacency | Single-tour routing (`TSP`, or `ATSP` when qualified; open paths are `TSP`/`ATSP` with `return_to_depot=False`; `HCP` through the 0/1 reduction, `DP18-10`) | `LocalSearchGPUTourTwoOpt`, `InitializationGPUTourNearestNeighbor` |
+| **`Route`** | Explicit `0`-delimited multi-vehicle partition `[0, r_1..., 0, r_2..., 0]` of shape `(N, n + K_{\max})` | Multi-route VRP (`CVRP`, `OVRP`, `DCVRP`, Bounded-Fleet $K_{\max}$, `VRPTW`) | `CrossoverGPURouteRBX`, `MutationGPURouteRelocate`, `MutationGPURouteSwap`, `LocalSearchGPURouteTwoOptStar`, `LocalSearchCPURouteThreeOpt`, `LocalSearchGPURouteThreeOpt` |
+
+> [!NOTE]
+> `LocalSearchGPURouteThreeOpt` takes `hybrid_threshold`. `None` (the default) refines every route with one warp; an integer hands the routes above it to the whole block. The value has no default constant because the crossover depends on the GPU (`DP18-15`; [knowledge-route-three-opt-gpu-variants.md §4](../../benchmark_scripts/experiments-and-examples/experiment-comparing-route-3opt-kernels/docs/knowledge-route-three-opt-gpu-variants.md#4-measured-results)).
+
+> [!NOTE]
+> `HCP` is accepted since Task 18.14 (`DP18-10`): `Problem(problem_type="HCP")` loads the graph as an explicit 0/1 TSP matrix (an edge of the graph costs 0, a missing edge costs 1), and the symmetric `Tour` classes run on it unchanged. An optimum of 0 means a Hamiltonian cycle was found (Karp, 1972). The gap is undefined for `HCP`; the report shows the cycle rate instead (`DP18-19`). See [plan-three-opt-and-cohort-integrity.plan.md §Lote 3b](../../documents_tcc/plan/plan-three-opt-and-cohort-integrity.plan.md#lote-3b--suporte-a-hcp-task-1814).
 
 ---
 
@@ -124,9 +146,9 @@ When an operator applies only to a **subset** of problems within its representat
 1. **Default — No `<Qualifier>` (Full Representation Scope):**
    Omit `<Qualifier>` whenever the implementation handles all standard constraints of its representation—for example, `LocalSearchGPURouteTwoOptStar` handles capacity $Q$, route distance $L_{\max}$, fleet cap $K_{\max}$, and `return_to_depot` (`CVRP`, `OVRP`, `DCVRP`, $K_{\max}$ — the entire **VRP Tier 1** algebra of Vidal et al., 2014).
 2. **2+ Variants Sharing a Mathematical Property — Structural / Constraint Qualifier:**
-   When an operator works on **two or more** variants (e.g., `CVRP` + `DCVRP`, or `TSP` + `HCP`, or `VRPTW` + `SDVRP`) because they share an algebraic invariant, name **that shared property**—**never** concatenate problem acronyms (`CVRPDCVRP`, `TSPHCP`):
-   - `Closed` / `Open` — restricted to closed cycles (`return_to_depot=True`, e.g. `CVRP` + `DCVRP`) or open paths (`return_to_depot=False`, e.g. `OVRP` + open `TSP`).
-   - `Asymmetric` — evaluates directed arc reversals $d(u, v) \ne d(v, u)$ (`ATSP` + asymmetric VRP), distinguishing `LocalSearchGPUTourTwoOptAsymmetric` from symmetric `LocalSearchGPUTourTwoOpt`.
+   When an operator works on **two or more** variants (e.g., `CVRP` + `DCVRP`, or `VRPTW` + `SDVRP`) because they share an algebraic invariant, name **that shared property**—**never** concatenate problem acronyms (`CVRPDCVRP`, `TSPHCP`):
+   - `Closed` / `Open` — defined by **topology**: `Closed` means the route returns to its start (`TSP` and `ATSP` by default, `CVRP`, `DCVRP`); `Open` means it does not (`TSP` or `ATSP` with `return_to_depot=False`, and `OVRP`). There is no separate open-TSP type: a single-vehicle open path stays `TSP`/`ATSP` with `return_to_depot=False` (`DP18-7`, revised 2026-12-01), because the flag combines with symmetric and asymmetric instances, and the runner leaves the gap undefined when `return_to_depot` comes in the config (`DP17-10`). This is distinct from the representation property `has_depot_endpoints` (on `ProblemContext`, true when a route is depot-bounded `[0, ..., 0]`): a TSP cycle is `Closed` with `has_depot_endpoints=False`, and a CVRP route `[0, ..., 0]` is `Closed` with `has_depot_endpoints=True`. Since Task 18.12 the 3-opt `Tour` classes accept open paths and use the unqualified names `LocalSearchCPUTourThreeOpt` / `LocalSearchGPUTourThreeOpt` (they were `...Closed` between Tasks 18.10 and 18.12).
+   - `Asymmetric` — evaluates directed arc reversals $d(u, v) \ne d(v, u)$ (`ATSP` + asymmetric VRP), distinguishing `LocalSearchGPUTourTwoOptAsymmetric` from symmetric `LocalSearchGPUTourTwoOpt`. The 3-opt pair is `LocalSearchCPUTourThreeOptAsymmetric` / `LocalSearchGPUTourThreeOptAsymmetric` (Task 18.13, `DP18-9`); the symmetric classes raise `ValueError` on ATSP, and the Asymmetric classes still reject open paths and depot-bounded topologies until Task 18.29.
    - `TimeWarp` — propagates Vidal et al. (2013, 2014) forward/backward time-window monoids (`VRPTW`, `OVRPTW`, `DCVRPTW`), e.g. `LocalSearchGPURouteTwoOptStarTimeWarp`.
 3. **Strictly 1 Problem Variant — Single-Variant Suffix:**
    Append a problem-type acronym (`TSP`, `ATSP`, `SOP`, `CVRP`, `OVRP`, `VRPTW`) **only** when the heuristic's domain equation is intrinsically locked to a single OR problem definition (e.g., `LocalSearchGPUTourTwoOptPrecedenceSOP` or `InitializationGPURouteSavingsOVRP`).
@@ -136,8 +158,8 @@ When an operator applies only to a **subset** of problems within its representat
 | Compatibility Scope | Correct Identifier | Anti-Pattern (Banned) | Why |
 | :--- | :--- | :--- | :--- |
 | Universal (`TSP`, `ATSP`, `CVRP`, `OVRP`, `DCVRP`) | `EvaluationGPUCost` | `EvaluationGPUCVRPCost` | One polymorphic evaluator dispatches Hamiltonian, Giant-Tour, and `0`-delimited batches. |
-| All permutations (`TSP`, `ATSP`, `HCP`, VRP Giant-Tour) | `CrossoverGPUPermOrder` | `CrossoverGPUOrderTSP` | `OX` operates on permutations, including VRP Giant-Tours. |
-| Symmetric single-tour (`TSP` + `HCP`, not `ATSP`) | `LocalSearchGPUTourTwoOpt` | `LocalSearchGPUTwoOptTSPHCP` | Canonical `2-opt` (Croes, 1958) assumes symmetric edges; never concatenate `TSPHCP`. |
+| All permutations (`TSP`, `ATSP`, VRP Giant-Tour; `HCP` is not accepted yet) | `CrossoverGPUPermOrder` | `CrossoverGPUOrderTSP` | `OX` operates on permutations, including VRP Giant-Tours. |
+| Symmetric single-tour (`TSP`, not `ATSP`; `HCP` through the 0/1 reduction, `DP18-10`) | `LocalSearchGPUTourTwoOpt` | `LocalSearchGPUTwoOptTSPHCP` | Canonical `2-opt` (Croes, 1958) assumes symmetric edges; never concatenate `TSPHCP`. |
 | Asymmetric single-tour (`ATSP` + `TSP`) | `LocalSearchGPUTourTwoOptAsymmetric` | `LocalSearchGPUTwoOptTSPAndATSP` | Names the directed-arc property rather than listing problem types. |
 | All VRP Tier-1 (`CVRP`, `OVRP`, `DCVRP`, $K_{\max}$) | `LocalSearchGPURouteTwoOptStar` | `LocalSearchGPUInterRoute` / `...CVRPOVRPDCVRP` | Names `Route` + `2-opt*` (Potvin & Rousseau, 1995) without vague `InterRoute` or acronym lists. |
 | Closed VRP only (`CVRP` + `DCVRP`, fails on `OVRP`) | `LocalSearchGPURouteTwoOptStarClosed` | `LocalSearchGPURouteTwoOptStarCVRPDCVRP` | Names the closed-tour topological invariant shared by `CVRP` and `DCVRP`. |
@@ -171,10 +193,10 @@ File names mirror the exact OR algorithm and single responsibility of their cont
 1. **Python & `.cu` Entry Points:**
    - Pair operator files with matching kernel filenames: `rbx_crossover.py` $\leftrightarrow$ `kernels/rbx_crossover.cu` (Potvin & Bengio, 1996); `route_relocate_mutation.py` $\leftrightarrow$ `kernels/route_relocate_mutation.cu`; `two_opt_star_steepest.cu` and `two_opt_star_multi_move.cu`.
    - Never use non-descriptive mechanical names (`route_ops.cu`, `inter_route_batch.cu`, `inter_route_search.cuh`).
-2. **Three-Tier `.cuh` Header Placement:**
+2. **`.cuh` Header Placement (two rules, `DP18-1`):** a header lives in `src/utils/kernels/` or `src/distances/kernels/` only when two or more role folders include it; otherwise it stays in the owning role's `kernels/`.
    - **`src/utils/kernels/`** — Domain-agnostic CUDA device primitives (`block_reductions.cuh` warp/block reductions, `splitmix64.cuh` PRNG helpers).
-   - **`src/distances/kernels/`** — TSPLIB95 metric and edge-delta geometry shared across operators (`pairwise_device.cuh`, `two_opt_common.cuh`).
-   - **`src/algorithms/strategies/<role>/kernels/`** — Role-local `.cuh` headers split strictly by single responsibility (e.g., `vrp_route_prefix_buffers.cuh`, `relocate_swap_two_opt_star_deltas.cuh`, `vrp_candidate_neighborhood_scan.cuh`, and `intra_route_two_opt.cuh`—never hiding intra-route `2-opt` inside an `inter_route_*` file).
+   - **`src/distances/kernels/`** — TSPLIB95 metric geometry shared by several roles (`pairwise_device.cuh`, included by six role folders).
+   - **`src/algorithms/strategies/<role>/kernels/`** — Role-local `.cuh` headers split strictly by single responsibility (e.g., `two_opt_common.cuh`, `vrp_route_prefix_buffers.cuh`, `relocate_swap_two_opt_star_deltas.cuh`, `vrp_candidate_neighborhood_scan.cuh`, and `intra_route_two_opt.cuh`—never hiding intra-route `2-opt` inside an `inter_route_*` file).
 
 ---
 

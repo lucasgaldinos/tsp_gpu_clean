@@ -30,6 +30,10 @@ modifications:
           RNG loops taking ~1.22 ms vs 0.012–0.088 ms CUDA execution); detailed the vectorized NumPy sampling
           solution (c1, c2 += c2 >= c1, 72x speedup); analyzed hidden host-device synchronizations (D2H .get()
           on route endpoints and return_gpu default); and formalized warm-up protocols and cache-poisoning traps.
+  - date_modified: 2026-12-01
+    modifications:
+      - description: >
+          Renamed the topology flag in the remediation to has_depot_endpoints.
 related_files:
   - "[analysis-gpu-memory-latency-and-occupancy.md](./analysis-gpu-memory-latency-and-occupancy.md)"
   - "[guide-cupy-raw-kernels-optimization.md](./guide-cupy-raw-kernels-optimization.md)"
@@ -37,7 +41,7 @@ related_files:
   - "[guide-cuda-hardware-bitwise-and-registers.md](./guide-cuda-hardware-bitwise-and-registers.md)"
   - "[analysis-crossover-matrix-formulation-and-mechanics.md](./analysis-crossover-matrix-formulation-and-mechanics.md)"
   - "[analysis-crossover-gpu-architecture-and-scaling.md](./analysis-crossover-gpu-architecture-and-scaling.md)"
-  - "[analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md)"
+  - "[analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md)"
   - "[tournament_selection.cu](../../src/algorithms/strategies/selection/kernels/tournament_selection.cu)"
   - "[inversion_mutation.cu](../../src/algorithms/strategies/mutation/kernels/inversion_mutation.cu)"
   - "[cost_calculator.cu](../../src/algorithms/strategies/evaluation/kernels/cost_calculator.cu)"
@@ -824,7 +828,7 @@ Removing explicit calls to `Stream.null.synchronize()` is ineffective if hidden 
 2. **Strategy Return Mode**: If fitness evaluation defaults to `return_gpu=False`, every evaluation step forces a full population `.get()` sync, breaking GPU residency across pipeline stages.
 3. **Pageable Host Transfers**: Converting pageable NumPy arrays (`cp.asarray(host_arr)`) incurs synchronous staging memory transfers.
 
-**Remediation**: All strategy interfaces in `FullGPUModular` must enforce device-array residency (`return_gpu=True`), and topology metadata (`is_closed`) must be passed explicitly via `ProblemContext` without inspection of route buffers.
+**Remediation**: All strategy interfaces in `FullGPUModular` must enforce device-array residency (`return_gpu=True`), and topology metadata (`has_depot_endpoints`) must be passed explicitly via `ProblemContext` without inspection of route buffers.
 
 ### 7.4 Benchmarking Traps: Execution Warm-Up vs. AOT Compilation and Cache-Poisoning Hazards
 

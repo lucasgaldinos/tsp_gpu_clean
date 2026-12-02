@@ -19,10 +19,10 @@ modifications:
           Distinguished GTX 1050 Mobile shared memory per block (M_shared,block = 48 KB)
           from total shared memory per SM (M_shared,SM = 96 KB) and unified N_SM architectural notation.
 related_files:
-  - "[analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md)"
-  - "[analysis-gpu-2opt-performance-modeling.md](./analysis-gpu-2opt-performance-modeling.md)"
-  - "[analysis-gpu-2opt-reduction-strategies.md](./analysis-gpu-2opt-reduction-strategies.md)"
-  - "[analysis-gpu-2opt-kernel-benchmarking.md](./analysis-gpu-2opt-kernel-benchmarking.md)"
+  - "[analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md)"
+  - "[analysis-2opt-gpu-performance-modeling.md](./analysis-2opt-gpu-performance-modeling.md)"
+  - "[analysis-2opt-gpu-reduction-strategies.md](./analysis-2opt-gpu-reduction-strategies.md)"
+  - "[analysis-2opt-gpu-kernel-benchmarking.md](./analysis-2opt-gpu-kernel-benchmarking.md)"
   - "[two_opt_single.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_single.cu)"
   - "[refs.bib](../../documents_tcc/tex/thesis/refs.bib)"
 tags:
@@ -554,8 +554,8 @@ This 5-part modular suite supersedes the legacy monolithic document, dividing th
 
 | Document | Filename | Primary Scope & Focus | Line Count |
 | :--- | :--- | :--- | :--- |
-| **Part 1** | `[analysis-gpu-2opt-performance-modeling.md](./analysis-gpu-2opt-performance-modeling.md)` | Unified mathematical foundation, Pascal GP107 hardware parameters, warp occupancy model derivation, memory-bound roofline analysis, and parametric speedup scaling laws. | ~570 lines |
-| **Part 2** | `[analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md)` | 3-axis design taxonomy, CPU vectorization (NumPy SIMD/AVX2), serial execution timeline visualizations, and Rocki & Suda $O(n^2)$ data parallelism with wave serialization. | ~850 lines |
-| **Part 3** | `[analysis-gpu-2opt-reduction-strategies.md](./analysis-gpu-2opt-reduction-strategies.md)` | Detailed reduction breakdown, block shared memory reduction, warp shuffle primitives, PCIe transfer overhead, and analytical host-device break-even models across $n \in [50, 50{,}000]$. | ~560 lines |
-| **Part 4** | `[analysis-gpu-2opt-kernel-benchmarking.md](./analysis-gpu-2opt-kernel-benchmarking.md)` | Strategy 2 outer loop cyclic striding ($B = 256$ threads), SIMT workload imbalance formulas, side-by-side CUDA C++ comparisons, verified codebase line anchors, and TSPLIB95 profiling. | ~800 lines |
-| **Part 5** | `[analysis-gpu-2opt-literature-attribution.md](./analysis-gpu-2opt-literature-attribution.md)` | Academic lineage appraisal (Fujimoto, Rocki & Suda, LogoTSP), distinction between crossover and 2-opt, novelty assessment of CuPy RawKernel context integration, and scale decision matrix. | ~540 lines |
+| **Part 1** | `[analysis-2opt-gpu-performance-modeling.md](./analysis-2opt-gpu-performance-modeling.md)` | Unified mathematical foundation, Pascal GP107 hardware parameters, warp occupancy model derivation, memory-bound roofline analysis, and parametric speedup scaling laws. | ~570 lines |
+| **Part 2** | `[analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md)` | 3-axis design taxonomy, CPU vectorization (NumPy SIMD/AVX2), serial execution timeline visualizations, and Rocki & Suda $O(n^2)$ data parallelism with wave serialization. | ~850 lines |
+| **Part 3** | `[analysis-2opt-gpu-reduction-strategies.md](./analysis-2opt-gpu-reduction-strategies.md)` | Detailed reduction breakdown, block shared memory reduction, warp shuffle primitives, PCIe transfer overhead, and analytical host-device break-even models across $n \in [50, 50{,}000]$. | ~560 lines |
+| **Part 4** | `[analysis-2opt-gpu-kernel-benchmarking.md](./analysis-2opt-gpu-kernel-benchmarking.md)` | Strategy 2 outer loop cyclic striding ($B = 256$ threads), SIMT workload imbalance formulas, side-by-side CUDA C++ comparisons, verified codebase line anchors, and TSPLIB95 profiling. | ~800 lines |
+| **Part 5** | `[analysis-2opt-gpu-literature-attribution.md](./analysis-2opt-gpu-literature-attribution.md)` | Academic lineage appraisal (Fujimoto, Rocki & Suda, LogoTSP), distinction between crossover and 2-opt, novelty assessment of CuPy RawKernel context integration, and scale decision matrix. | ~540 lines |

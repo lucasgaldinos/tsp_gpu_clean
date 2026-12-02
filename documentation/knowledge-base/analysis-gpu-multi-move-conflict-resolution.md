@@ -27,13 +27,13 @@ modifications:
 related_files:
   - "[two_opt_multi_move.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_multi_move.cu)"
   - "[two_opt_batch.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_batch.cu)"
-  - "[two_opt_common.cuh](../../src/distances/kernels/two_opt_common.cuh)"
+  - "[two_opt_common.cuh](../../src/algorithms/strategies/local_search/kernels/two_opt_common.cuh)"
   - "[two_opt.py](../../src/algorithms/strategies/local_search/two_opt.py)"
-  - "[three_opt_multi_move.cu](../../benchmark_scripts/experiments-and-examples/experiment-comparing-3opt-and-2opt/kernels/three_opt_multi_move.cu)"
-  - "[three_opt_common.cuh](../../benchmark_scripts/experiments-and-examples/experiment-comparing-3opt-and-2opt/kernels/three_opt_common.cuh)"
-  - "[gpu_three_opt.py](../../benchmark_scripts/experiments-and-examples/experiment-comparing-3opt-and-2opt/gpu_three_opt.py)"
+  - "[three_opt_multi_move.cu](../../src/algorithms/strategies/local_search/kernels/three_opt_multi_move.cu)"
+  - "[three_opt_common.cuh](../../src/algorithms/strategies/local_search/kernels/three_opt_common.cuh)"
+  - "[three_opt_gpu.py](../../src/algorithms/strategies/local_search/three_opt_gpu.py)"
   - "[knowledge-three-opt-gpu-local-search.md](../../benchmark_scripts/experiments-and-examples/experiment-comparing-3opt-and-2opt/docs/knowledge-three-opt-gpu-local-search.md)"
-  - "[analysis-gpu-two-opt-dispatch-and-reduction.md](./analysis-gpu-two-opt-dispatch-and-reduction.md)"
+  - "[analysis-2opt-gpu-dispatch-and-reduction.md](./analysis-2opt-gpu-dispatch-and-reduction.md)"
   - "[analysis-gpu-ga-strategies-coalescing-and-divergence.md](./analysis-gpu-ga-strategies-coalescing-and-divergence.md)"
 tags:
   - algorithm/two-opt
@@ -56,7 +56,7 @@ Single-move `batch` local search spends an entire $\Theta(n^2)$ or $\Theta(n k^2
 
 Exhaustive CPU multi-move ([two_opt.py::LocalSearchCPUTourTwoOpt._step_multi_move](../../src/algorithms/strategies/local_search/two_opt.py)) materializes every improving pair $(\Delta < 0)$, sorts all $\mathcal{O}(n^2)$ (or $\mathcal{O}(nk)$) candidates by gain, and greedily marks an `occupied[n]` bitmask. On GPU, allocating $\mathcal{O}(n^2)$ shared-memory buffers and running a block-wide sort per tour would exceed the 48 KB per-SM SRAM ceiling and destroy occupancy.
 
-Instead, both [two_opt_multi_move.cu::two_opt_multi_move_batch_kernel](../../src/algorithms/strategies/local_search/kernels/two_opt_multi_move.cu) and [three_opt_multi_move.cu::three_opt_multi_move_batch_kernel](../../benchmark_scripts/experiments-and-examples/experiment-comparing-3opt-and-2opt/kernels/three_opt_multi_move.cu) bound per-pass candidate storage to **one slot per thread**:
+Instead, both [two_opt_multi_move.cu::two_opt_multi_move_batch_kernel](../../src/algorithms/strategies/local_search/kernels/two_opt_multi_move.cu) and [three_opt_multi_move.cu::three_opt_multi_move_batch_kernel](../../src/algorithms/strategies/local_search/kernels/three_opt_multi_move.cu) bound per-pass candidate storage to **one slot per thread**:
 
 $$\text{Candidates per pass} \le \min(\text{block\_size},\; \lfloor n / 2 \rfloor), \qquad \text{block\_size} \le 256$$
 
@@ -78,16 +78,17 @@ Equivalently, any thread with `!(tk < mi || mk < ti)` sets `s_deltas[tid] = 0` i
 Notice a subtle boundary condition: a move ending at `mk = n - 1` cuts the wrap-around edge `(tour[n - 1], tour[0])`, so why doesn't `mk = n - 1` invalidate an unrelated move starting at `ti = 0`?
 
 Because **every reconnection starts at `seg_start = i + 1 >= 1`** (and never writes `tour[0]`), **`tour[0]` is strictly invariant across the entire multi-move pass**:
+
 - The node at index `0` never moves, so `(tour[0], tour[1])` depends only on `tour[1]` (`ti + 1 >= 1`), while `(tour[n - 1], tour[0])` depends only on `tour[n - 1]` (`mk = n - 1`).
 - If `mk < ti` (impossible when `mk = n - 1`) or `tk < mi` (`ti = 0, tk < mi <= n - 1`), the two moves' modified index intervals `[ti + 1, tk]` and `[mi + 1, mk]` share neither endpoints nor wrap-around vertices, preserving exact additive $\Delta$ independence!
 
 ## 3. Serial Selection vs. Cooperative Block Reversal (`BUG-29`, `2OPT-A`)
 
-Earlier implementations suffered from a severe intra-block bottleneck (`BUG-29` / `2OPT-A`; see [analysis-gpu-two-opt-dispatch-and-reduction.md](./analysis-gpu-two-opt-dispatch-and-reduction.md)): Thread 0 both selected the winning segment *and* reversed `[seg_start, seg_end]` sequentially via `while (left < right)`, leaving 255 threads idle for up to $n / 2$ global or shared swaps per selected move.
+Earlier implementations suffered from a severe intra-block bottleneck (`BUG-29` / `2OPT-A`; see [analysis-2opt-gpu-dispatch-and-reduction.md](./analysis-2opt-gpu-dispatch-and-reduction.md)): Thread 0 both selected the winning segment *and* reversed `[seg_start, seg_end]` sequentially via `while (left < right)`, leaving 255 threads idle for up to $n / 2$ global or shared swaps per selected move.
 
-In the unified architecture across [two_opt_multi_move.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_multi_move.cu) and [three_opt_common.cuh::three_opt_apply_reconnection](../../benchmark_scripts/experiments-and-examples/experiment-comparing-3opt-and-2opt/kernels/three_opt_common.cuh):
+In the unified architecture across [two_opt_multi_move.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_multi_move.cu) and [three_opt_common.cuh::three_opt_apply_reconnection](../../src/algorithms/strategies/local_search/kernels/three_opt_common.cuh):
 
-1. **Only selection is serial:** Thread 0 scans $t \in [0, \text{block\_size})$ ($\le 256$ integer comparisons in shared memory, $< 1\,\mu\text{s}$), writes the winning bounds to shared scalars, and marks `s_deltas[best_t] = 0`.
+1. **Only selection is serial:** Thread 0 scans $t \in [0, \text{block\_size})$ ($\le 256$ integer comparisons in shared memory, $< 1\,\mu\text{s}$), writes the winning bounds to shared scalars, and marks `s_deltas[best_t] = 0`. The 3-opt kernel (`three_opt_multi_move.cu`) replaces that serial scan with the warp-shuffle `block_reduce_argmin_double_int` (`three_opt_common.cuh::three_opt_elect_best`, smallest thread index on ties).
 2. **All 256 threads reverse cooperatively:** Every thread executes disjoint swap pairs `for (int s = tid; s < num_swaps; s += block_size)` across `[seg_start, seg_end]` (and `[mj+1, mk]` / `[mi+1, mk]` for 3-opt).
 3. **Every thread filters its own slot in parallel:** Each thread tests its own `s_deltas[tid]` against the broadcast span in $O(1)$ before the next `__syncthreads()`.
 
@@ -103,6 +104,7 @@ Comparing single-steepest `batch` against greedy disjoint `multi_move` across th
 | **3-Opt GPU** | `multi_move` | **0.67** | **2.022** | **9.1** | 101.33 – 417.53 | **5.47x** |
 
 Two architectural takeaways stand out:
+
 - **Zero per-generation penalty:** Thread-0 selection over $\le 256$ SMEM slots adds negligible cost compared to the $\Theta(n k)$ or $\Theta(n k^2)$ scan (`4.43` vs `4.32 ms/gen` on `d198` for 2-opt; `101.3` vs `99.5 ms/gen` for 3-opt).
 - **Eliminating single-move stagnation:** On `att532`, applying one 3-opt move per pass (`ThreeOpt_Batch_GPU`) required `163.1` generations (`27.39 s`) and stagnated at `2.09%` gap, whereas `ThreeOpt_MultiMove_GPU` converged in `14.6` generations (`3.61 s`) to `0.85%` gap.
 

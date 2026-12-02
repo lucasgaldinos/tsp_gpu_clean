@@ -20,10 +20,10 @@ modifications:
           from total shared memory per SM (M_shared,SM = 96 KB), reconciled thread notation
           from thread-variable notation to B, and standardized multi-letter LaTeX subscripts.
 related_files:
-  - "[analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md)"
-  - "[analysis-gpu-2opt-performance-modeling.md](./analysis-gpu-2opt-performance-modeling.md)"
-  - "[analysis-gpu-2opt-reduction-strategies.md](./analysis-gpu-2opt-reduction-strategies.md)"
-  - "[analysis-gpu-2opt-literature-attribution.md](./analysis-gpu-2opt-literature-attribution.md)"
+  - "[analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md)"
+  - "[analysis-2opt-gpu-performance-modeling.md](./analysis-2opt-gpu-performance-modeling.md)"
+  - "[analysis-2opt-gpu-reduction-strategies.md](./analysis-2opt-gpu-reduction-strategies.md)"
+  - "[analysis-2opt-gpu-literature-attribution.md](./analysis-2opt-gpu-literature-attribution.md)"
   - "[two_opt_single.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_single.cu)"
   - "[two_opt_batch.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_batch.cu)"
   - "[two_opt_multi_move.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_multi_move.cu)"
@@ -509,7 +509,7 @@ Choosing $B = 256$ threads per block is grounded directly in the architectural r
 - **Resource Sizing**: Allocating $3 \times 256 \times 4\text{ bytes} \approx 3\text{ KB}$ of shared memory leaves ample capacity within the $M_{\text{shared,block}} = 48\text{ KB}$ block limit and $M_{\text{shared,SM}} = 96\text{ KB}$ total SM capacity.
 - **Reduction Cost**: A block dimension of $B = 256$ requires exactly $\log_2(256) = 8$ tree reduction steps in shared memory. Blocks of $1024$ threads require $10$ synchronization steps and suffer lower scheduling flexibility.
 
-The complete mathematical derivation of occupancy constraints and architectural limits is provided in [analysis-gpu-2opt-performance-modeling.md](./analysis-gpu-2opt-performance-modeling.md#03-occupancy-model-derivation).
+The complete mathematical derivation of occupancy constraints and architectural limits is provided in [analysis-2opt-gpu-performance-modeling.md](./analysis-2opt-gpu-performance-modeling.md#03-occupancy-model-derivation).
 
 ### 4.5 Complexity Analysis
 
@@ -853,7 +853,7 @@ The mathematical and algorithmic models derived across this suite correspond dir
 
 This document details device implementation and empirical benchmarks:
 
-- **Theoretical Performance Modeling**: Mathematical foundations and occupancy models in [analysis-gpu-2opt-performance-modeling.md](./analysis-gpu-2opt-performance-modeling.md).
-- **Parallel Architectures & Baselines**: Design taxonomy and serial baselines in [analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md).
-- **Reduction Strategies & Thresholds**: Reduction latency and break-even boundaries in [analysis-gpu-2opt-reduction-strategies.md](./analysis-gpu-2opt-reduction-strategies.md).
-- **Literature Attribution & Synthesis**: Academic lineage, Fujimoto comparison, and scale guidelines in [analysis-gpu-2opt-literature-attribution.md](./analysis-gpu-2opt-literature-attribution.md).
+- **Theoretical Performance Modeling**: Mathematical foundations and occupancy models in [analysis-2opt-gpu-performance-modeling.md](./analysis-2opt-gpu-performance-modeling.md).
+- **Parallel Architectures & Baselines**: Design taxonomy and serial baselines in [analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md).
+- **Reduction Strategies & Thresholds**: Reduction latency and break-even boundaries in [analysis-2opt-gpu-reduction-strategies.md](./analysis-2opt-gpu-reduction-strategies.md).
+- **Literature Attribution & Synthesis**: Academic lineage, Fujimoto comparison, and scale guidelines in [analysis-2opt-gpu-literature-attribution.md](./analysis-2opt-gpu-literature-attribution.md).

@@ -27,7 +27,7 @@ related_files:
   - "[order_crossover.cu::order_crossover_kernel](../../src/algorithms/strategies/crossover/kernels/order_crossover.cu)"
   - "[analysis-timing-instrumentation-and-warmup.md](./analysis-timing-instrumentation-and-warmup.md)"
   - "[analysis-gpu-tsp-future-improvements.md](./analysis-gpu-tsp-future-improvements.md)"
-  - "[analysis-gpu-two-opt-dispatch-and-reduction.md](./analysis-gpu-two-opt-dispatch-and-reduction.md)"
+  - "[analysis-2opt-gpu-dispatch-and-reduction.md](./analysis-2opt-gpu-dispatch-and-reduction.md)"
 tags:
   - analysis/performance
   - analysis/profiling
@@ -52,7 +52,7 @@ In Chapter 4 phase-timing tables, the `FullGPUModular` variant reports between $
 Think of the CPU as an order clerk writing work tickets and the GPU as a factory floor processing those tickets in a FIFO queue (the CUDA stream):
 
 1. **Host clock by default:** Both [phase_timer.py::PhaseTimer](../../src/utils/phase_timer.py) (`use_cuda_events=False`) and [phase_timer.py::time_strategy](../../src/utils/phase_timer.py) default to `time.perf_counter()` on the CPU inside [phase_timer.py::_timed_call](../../src/utils/phase_timer.py).
-2. **Non-blocking kernel dispatch:** During each generation of `FullGPUModular`, `selection`, `crossover`, `mutation`, `local_search`, `evaluation`, and `survival` merely enqueue CUDA kernels onto the GPU stream and return control to Python in microseconds. Their individual phase buckets therefore record only *enqueue latency* ($0.3\%$ to $10.0\%$).
+2. **Non-blocking kernel dispatch:** During each generation of `FullGPUModular`, `selection`, `crossover`, `mutation`, `local_search`, `evaluation`, and `survival` merely enqueue CUDA kernels onto the GPU stream and return control to python in microseconds. Their individual phase buckets therefore record only *enqueue latency* ($0.3\%$ to $10.0\%$).
 3. **End-of-generation drain (`_best_cost`):** At the end of each generation in [genetic_algorithm.py::GeneticAlgorithm.evolve](../../src/algorithms/metaheuristics/genetic_algorithm.py), the stopping check calls [genetic_algorithm.py::GeneticAlgorithm._best_cost](../../src/algorithms/metaheuristics/genetic_algorithm.py):
 
 ```python
@@ -101,7 +101,7 @@ On large instances such as `pr1002`, accelerating the kernels themselves is the 
 
 ### 3.3 CUDA Graphs (Pre-Recorded Execution Templates)
 
-- **Mental model:** Even when kernels launch asynchronously, every call (`selection` $\to$ `OX` $\to$ `mutation` $\to$ `2-opt` $\to$ `eval` $\to$ `survival`) requires Python and the CUDA driver to assemble and validate a fresh launch descriptor (kernel pointer, grid/block dimensions, and VRAM buffer arguments).
+- **Mental model:** Even when kernels launch asynchronously, every call (`selection` $\to$ `OX` $\to$ `mutation` $\to$ `2-opt` $\to$ `eval` $\to$ `survival`) requires python and the CUDA driver to assemble and validate a fresh launch descriptor (kernel pointer, grid/block dimensions, and VRAM buffer arguments).
 - **How CUDA Graphs work:** On the first iteration of a $K$-generation block (with fixed VRAM buffer addresses), the CPU records the exact chain of kernel launches into a **CUDA Graph**—essentially a pre-validated execution macro stored in the driver. Subsequent iterations replay the entire multi-kernel chain with a single lightweight launch call instead of six separate driver submissions.
 - **Impact:** Removes host/driver launch overhead on small and medium instances; minimal effect when `two_opt_batch_kernel` runtime dominates ($n \ge 500$).
 

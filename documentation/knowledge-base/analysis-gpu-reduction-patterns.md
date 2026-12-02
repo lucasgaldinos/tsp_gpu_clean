@@ -14,10 +14,17 @@ modifications:
           all CUDA code fences to cpp.
       - description: >
           Fixed LaTeX math notation syntax error in Symbol Table.
+  - date_modified: 2026-11-30
+    modifications:
+      - description: >
+          Added the section on deterministic tie-breaking in block arg-min reductions: the
+          left-biased combine operator, the leaf order of the production 2-opt tree, the
+          smallest-index rule, and the 2026-11-30 measurements that kept the 2-opt reductions
+          unchanged. Cross-linked the Fujimoto & Tsutsui (2011) tie-breaking citations to it.
 related_files:
-  - "[analysis-gpu-2opt-reduction-strategies.md](./analysis-gpu-2opt-reduction-strategies.md)"
-  - "[analysis-gpu-2opt-parallel-architectures.md](./analysis-gpu-2opt-parallel-architectures.md)"
-  - "[analysis-gpu-2opt-performance-modeling.md](./analysis-gpu-2opt-performance-modeling.md)"
+  - "[analysis-2opt-gpu-reduction-strategies.md](./analysis-2opt-gpu-reduction-strategies.md)"
+  - "[analysis-2opt-gpu-parallel-architectures.md](./analysis-2opt-gpu-parallel-architectures.md)"
+  - "[analysis-2opt-gpu-performance-modeling.md](./analysis-2opt-gpu-performance-modeling.md)"
   - "[two_opt_single.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_single.cu)"
   - "[two_opt_batch.cu](../../src/algorithms/strategies/local_search/kernels/two_opt_batch.cu)"
 tags:
@@ -141,7 +148,7 @@ Parallel reduction is a fundamental primitive in GPU computing, extensively stud
    + Proc. International Conference on Genetic and Evolutionary Computation (GECCO)
    + **First full-GPU genetic algorithm for TSP** (basis for our FullGPU variant)
    + Uses 2-opt improvement on GPU with parallel reduction
-   + Reports ~0.1% variance due to non-deterministic tie-breaking in reduction
+   + Reports ~0.1% variance due to non-deterministic tie-breaking in reduction. This repository's reductions are deterministic but follow a non-obvious order; see [§Deterministic tie-breaking in block arg-min reductions](#deterministic-tie-breaking-in-block-arg-min-reductions).
    + **Does not explicitly discuss non-power-of-2 handling**
 
 2. **Luong, Thé Van, et al. (2010).** "GPU-based Island Model for Evolutionary Algorithms."
@@ -1367,6 +1374,104 @@ struct BlockReduce {
 
 ---
 
+## Deterministic tie-breaking in block arg-min reductions
+
+**Mental model.** A best-improvement step scans every candidate move, computes its delta, and applies one move from the set of minima. When several moves share the minimal delta, the search does not choose between them; the reduction tree does. The reduction is a tournament whose bracket decides the winner among exact ties, so changing the bracket changes the applied move even though every candidate is a legitimate best-improvement choice.
+
+Formally, best-improvement applies some
+
+$$
+m^\ast \in \arg\min_{m \in M} \delta(m),
+$$
+
+and when the argmin has several elements the implementation implicitly fixes a total order $\prec$ over $M$ and returns
+
+$$
+m^\ast = \min_{\text{lex}}\big(\delta(m), \prec\big).
+$$
+
+**Combine operator.** The kernels compare with strict `<`, so the combine is a left-biased minimum
+
+$$
+a \oplus b =
+\begin{cases}
+b & \text{if } \delta(b) < \delta(a), \\
+a & \text{otherwise.}
+\end{cases}
+$$
+
+Folding an ordered sequence with $\oplus$ returns its first minimum, so $\oplus$ is associative when the operands are contiguous segments of the leaf order. It is not commutative on ties: $a \oplus b \neq b \oplus a$ whenever $\delta(a) = \delta(b)$. A reduction tree therefore returns the first minimum in the leaf order $\pi$ that the tree induces, not the smallest candidate index.
+
+**Production reduction.** In [two_opt_batch.cu::two_opt_batch_kernel](../../src/algorithms/strategies/local_search/kernels/two_opt_batch.cu) and [two_opt_single.cu::two_opt_kernel](../../src/algorithms/strategies/local_search/kernels/two_opt_single.cu), with a power-of-two block size $B \le 256$, strides $B/2$ down to $64$ fold thread $t$ with thread $t+s$ using the left-biased operator. Thread 0 then scans slots $0, \dots, 63$ in order. Inside a thread, [two_opt_common.cuh::two_opt_consider](../../src/algorithms/strategies/local_search/kernels/two_opt_common.cuh) is also left-biased over the thread's scan order, so each thread's leaf is its first minimum in that order.
+
+For $B=256$ the leaf order is
+
+$$
+\pi = (0, 128, 64, 192, \; 1, 129, 65, 193, \; \ldots).
+$$
+
+The position of thread $t$ in $\pi$ is
+
+$$
+\operatorname{rank}(t) =
+\begin{cases}
+t, & B \le 64, \\
+\big((t \bmod 64) \ll b\big) \mid \operatorname{rev}_b\big(\lfloor t/64 \rfloor\big), & B \ge 128,
+\end{cases}
+\qquad b = \log_2(B/64),
+$$
+
+where $\operatorname{rev}_b$ reverses the $b$ low-order bits. The formula can be checked against a simulation of the fold:
+
+```python
+def leaf_order(block: int) -> list[int]:
+    slots: list[list[int]] = [[t] for t in range(block)]
+    stride = block // 2
+    while stride >= 64:
+        for t in range(stride):
+            slots[t] = slots[t] + slots[t + stride]  # left operand first
+        stride //= 2
+    return [leaf for slot in slots[:64] for leaf in slot]
+
+
+def rank(t: int, block: int) -> int:
+    if block <= 64:
+        return t
+    b = (block // 64).bit_length() - 1
+    rev = int(format(t // 64, f"0{b}b")[::-1], 2)
+    return ((t % 64) << b) | rev
+
+
+for block in (64, 128, 256):
+    pi = leaf_order(block)
+    assert all(rank(t, block) == pi.index(t) for t in range(block))
+    print(block, pi[:8])
+```
+
+Expected output:
+
+```text
+64 [0, 1, 2, 3, 4, 5, 6, 7]
+128 [0, 64, 1, 65, 2, 66, 3, 67]
+256 [0, 128, 64, 192, 1, 129, 65, 193]
+```
+
+**Smallest-index reductions.** [block_reductions.cuh::block_reduce_argmin_double_int](../../src/utils/kernels/block_reductions.cuh) (used by [two_opt_star_steepest.cu::two_opt_star_steepest_kernel](../../src/algorithms/strategies/local_search/kernels/two_opt_star_steepest.cu)) and the serial scan in [two_opt_multi_move.cu::two_opt_multi_move_batch_kernel](../../src/algorithms/strategies/local_search/kernels/two_opt_multi_move.cu) break ties by smallest index, so $\operatorname{rank}(t) = t$.
+
+The two rules choose different moves if and only if the tied set contains two threads whose relative order differs between $\pi$ and the identity. Example for $B=256$: threads 64 and 128 tie at $\delta=-7$. Since $\operatorname{rank}(128)=1 < \operatorname{rank}(64)=2$, the tree picks the move of thread 128, while the smallest-index rule picks the move of thread 64.
+
+**Consequence.** Both rules are valid best-improvement searches. They differ only in which element of the argmin they apply, so trajectories diverge from the first tie that is resolved differently. The two produce statistically equivalent runs, not bit-equal ones. A warp-shuffle arg-min keyed on $(\delta, \operatorname{rank}(t))$ reproduces the production winner exactly.
+
+**Measured evidence (2026-11-30).** GTX 1050, 64 tours, 3 passes, no candidate lists, prototype kernels compiled with the production include paths.
+
+- A shuffle keyed on $(\delta, \operatorname{rank}(t))$ was bit-identical to [two_opt_batch.cu::two_opt_batch_kernel](../../src/algorithms/strategies/local_search/kernels/two_opt_batch.cu) on uniform $n=200$, uniform $n=1000$, and a $16 \times 16$ integer lattice ($n=256$).
+- A shuffle keyed on $(\delta, t)$ changed 0/64 tours on the uniform instances and 1/64 on the lattice, where many edge lengths are equal.
+- Kernel time ratios production/shuffle: `two_opt_batch.cu` 1.01×, 1.00×, 0.99×; [two_opt_multi_move.cu::two_opt_multi_move_batch_kernel](../../src/algorithms/strategies/local_search/kernels/two_opt_multi_move.cu) 0.99×, 1.00×, 0.99×. The multi-move results were bit-identical on all instances, because its serial scan already uses smallest index.
+
+**Conclusion.** The selection step is not a bottleneck. `two_opt_multi_move.cu` applied only 5.4–8.6 moves per tour per pass, so its serial selection costs about $(m+1)\cdot 256$ cheap shared-memory comparisons per pass. One pass at $n=1000$ with 64 tours takes about 46 ms in $\mathcal{O}(n^2)$ delta evaluation. The 2-opt reductions therefore stay unchanged, and the 3-opt kernel reuses `block_reduce_argmin_double_int`.
+
+---
+
 ## Validation Results
 
 ### After Fix Applied
@@ -1496,7 +1601,7 @@ Given $n$ threads (non-power-of-2):
 
 **Academic Validation**:
 
-- Fujimoto & Tsutsui (2011): Expected variance in parallel 2-opt due to non-deterministic tie-breaking: ~0.1%
+- Fujimoto & Tsutsui (2011): Expected variance in parallel 2-opt due to non-deterministic tie-breaking: ~0.1%. This repository's reductions are deterministic but follow a non-obvious order; see [§Deterministic tie-breaking in block arg-min reductions](#deterministic-tie-breaking-in-block-arg-min-reductions).
 - Our bug caused 1.79% degradation (18x worse than literature) → **algorithmic error, not statistical variance**
 
 ---

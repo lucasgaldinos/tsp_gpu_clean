@@ -174,8 +174,10 @@ Four properties of that path are worth knowing before editing a kernel:
   guard clears the cache when the `.cu` changes, so editing a kernel inside a long-lived
   process cannot leave it running a binary built from the previous revision.
 - **The include path is injected.** Every kernel is built with
-  `-I<src/distances/kernels>`, so `#include "pairwise_device.cuh"` and
-  `#include "two_opt_common.cuh"` resolve without copying headers next to the `.cu`.
+  `-I<src/utils/kernels>`, `-I<src/distances/kernels>` and `-I<kernel_dir>`, so
+  `#include "pairwise_device.cuh"` (shared by several roles) and a role-local header such as
+  `#include "two_opt_common.cuh"` (next to the local-search kernels) resolve without copying
+  headers next to the `.cu`.
 - **Entry points are `extern "C"`.** `cp.RawKernel` resolves the function by its symbol name;
   without the `extern "C"` linkage the name is C++-mangled and the lookup fails.
 
@@ -278,6 +280,8 @@ invisible to the scan:
 
 A kernel that includes `two_opt_common.cuh` must declare `tiled`, `tile_start`, `tile_end`,
 `s_tour` and `tour` before the first use, because the macros read the caller's locals.
+`two_opt_reverse_segment` takes those same names as parameters, so the cooperative reversal
+of the batch, multi-move and single kernels is one device function.
 
 *Check:* the reserved bytes stay within the budget computed above; a tour that would exceed
 it must take the tiled path, not silently overrun.
