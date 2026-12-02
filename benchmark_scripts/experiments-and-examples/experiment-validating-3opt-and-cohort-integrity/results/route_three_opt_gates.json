@@ -1,0 +1,220 @@
+{
+  "gate1": {
+    "calls_per_round": 20,
+    "decorated_enqueue_ms_per_call": 0.07386594952549785,
+    "decorated_synchronised_ms_per_call": 1.382382700103335,
+    "enqueue_ratio_decorated_over_raw": 0.9999796892614604,
+    "raw_enqueue_ms_per_call": 0.0738674498279579,
+    "raw_synchronised_ms_per_call": 1.3840828003594652,
+    "rounds": 3,
+    "synchronised_ratio_decorated_over_raw": 0.9987716773478519
+  },
+  "gate5": {
+    "functions_parsed": 77,
+    "grid_guards": [
+      {
+        "anchor": "three_opt_route_steepest.cu::three_opt_route_steepest_kernel",
+        "guard": "if (ind_idx >= batch_size)\n    {\n        return;"
+      }
+    ],
+    "include_closure": [
+      "block_reductions.cuh",
+      "directed_flip_prefix.cuh",
+      "intra_route_three_opt.cuh",
+      "pairwise_device.cuh",
+      "three_opt_common.cuh",
+      "three_opt_route_steepest.cu",
+      "three_opt_route_triple_space.cuh",
+      "two_opt_common.cuh",
+      "vrp_route_prefix_buffers.cuh"
+    ],
+    "serial_guard_blocks": [
+      {
+        "anchor": "intra_route_three_opt.cuh::route_segmented_passes",
+        "block": "t.pre[runs] = total;",
+        "guard": "if (tid == 0)",
+        "has_loop": false
+      },
+      {
+        "anchor": "intra_route_three_opt.cuh::warp_route_queue",
+        "block": "r = atomicAdd(s_next, 1);",
+        "guard": "if (lane == 0)",
+        "has_loop": false
+      },
+      {
+        "anchor": "intra_route_three_opt.cuh::intra_route_three_opt_row",
+        "block": "s_next = 0;",
+        "guard": "if (tid == 0)",
+        "has_loop": false
+      },
+      {
+        "anchor": "three_opt_common.cuh::three_opt_elect_best",
+        "block": "s_winner = idx; s_best = (int)val;",
+        "guard": "if (tid == 0)",
+        "has_loop": false
+      },
+      {
+        "anchor": "directed_flip_prefix.cuh::directed_flip_prefix_build",
+        "block": "g[0] = 0;",
+        "guard": "if (tid == 0)",
+        "has_loop": false
+      },
+      {
+        "anchor": "block_reductions.cuh::block_reduce_sum",
+        "block": "s_partials[warp_id] = val;",
+        "guard": "if (lane == 0)",
+        "has_loop": false
+      },
+      {
+        "anchor": "block_reductions.cuh::block_reduce_argmin_double_int",
+        "block": "s_vals[warp_id] = val; s_idxs[warp_id] = idx;",
+        "guard": "if (lane == 0)",
+        "has_loop": false
+      }
+    ],
+    "serial_guard_blocks_with_loop": [],
+    "syncthreads_functions_elsewhere": [
+      "block_reductions.cuh::block_reduce_argmin_double_int",
+      "block_reductions.cuh::block_reduce_sum",
+      "directed_flip_prefix.cuh::directed_flip_prefix_build",
+      "intra_route_three_opt.cuh::intra_route_three_opt_row",
+      "intra_route_three_opt.cuh::route_block_exclusive_scan",
+      "intra_route_three_opt.cuh::route_candidate_passes",
+      "intra_route_three_opt.cuh::route_candidate_scan",
+      "intra_route_three_opt.cuh::route_segmented_passes",
+      "intra_route_three_opt.cuh::route_table_build",
+      "three_opt_common.cuh::three_opt_apply_reconnection",
+      "three_opt_common.cuh::three_opt_elect_best",
+      "three_opt_common.cuh::three_opt_scan_neighborhood",
+      "vrp_route_prefix_buffers.cuh::vrp_ls_rebuild_state"
+    ],
+    "syncthreads_reachable_from_warp_code": [],
+    "warp_reachable_functions": [
+      "route_accept_move",
+      "route_case_steps",
+      "route_choose3",
+      "route_first_cut_offset",
+      "route_move_precedes",
+      "route_pair_offset",
+      "route_scan_range",
+      "route_slot_rank",
+      "route_slot_reset",
+      "route_triple_count",
+      "route_triple_rank",
+      "route_triple_unrank",
+      "three_opt_consider",
+      "three_opt_edge",
+      "three_opt_eval_k_range",
+      "three_opt_eval_two_opt_pair",
+      "warp_elect_move",
+      "warp_refine_route",
+      "warp_reverse",
+      "warp_route_queue"
+    ],
+    "warp_root": "warp_route_queue"
+  },
+  "gate7": {
+    "changed_by_bare_warmup_impl": {
+      "strategy_call_count": [
+        0,
+        1
+      ],
+      "strategy_kernel_launches": [
+        0,
+        1
+      ],
+      "strategy_total_elapsed_ms": [
+        0.0,
+        0.3102349874097854
+      ]
+    },
+    "changed_by_warmup": {},
+    "context_rng_state_before": {
+      "inc": 222003063171874261427395693950637096479,
+      "state": 323726261719206589602543583274561722519
+    },
+    "identical_after_warmup": true,
+    "kernel_compiled_by_warmup": [
+      [
+        0,
+        true
+      ]
+    ]
+  },
+  "gate8": {
+    "ceiling": 600,
+    "lane_utilisation_by_route_length": [
+      {
+        "customers": 2.0,
+        "first_cut_only_threads_busy_of_128": 1.0,
+        "lane_utilisation": 0.03125,
+        "lanes_holding_work": 1.0,
+        "triples": 1.0,
+        "triples_per_lane_max": 1.0
+      },
+      {
+        "customers": 3.0,
+        "first_cut_only_threads_busy_of_128": 2.0,
+        "lane_utilisation": 0.125,
+        "lanes_holding_work": 4.0,
+        "triples": 4.0,
+        "triples_per_lane_max": 1.0
+      },
+      {
+        "customers": 5.0,
+        "first_cut_only_threads_busy_of_128": 4.0,
+        "lane_utilisation": 0.625,
+        "lanes_holding_work": 20.0,
+        "triples": 20.0,
+        "triples_per_lane_max": 1.0
+      },
+      {
+        "customers": 10.0,
+        "first_cut_only_threads_busy_of_128": 9.0,
+        "lane_utilisation": 0.859375,
+        "lanes_holding_work": 32.0,
+        "triples": 165.0,
+        "triples_per_lane_max": 6.0
+      },
+      {
+        "customers": 20.0,
+        "first_cut_only_threads_busy_of_128": 19.0,
+        "lane_utilisation": 0.9895833333333334,
+        "lanes_holding_work": 32.0,
+        "triples": 1330.0,
+        "triples_per_lane_max": 42.0
+      },
+      {
+        "customers": 34.0,
+        "first_cut_only_threads_busy_of_128": 33.0,
+        "lane_utilisation": 0.9977134146341463,
+        "lanes_holding_work": 32.0,
+        "triples": 6545.0,
+        "triples_per_lane_max": 205.0
+      },
+      {
+        "customers": 68.0,
+        "first_cut_only_threads_busy_of_128": 67.0,
+        "lane_utilisation": 0.9995802808302808,
+        "lanes_holding_work": 32.0,
+        "triples": 52394.0,
+        "triples_per_lane_max": 1638.0
+      }
+    ],
+    "modules_above_ceiling": {
+      "intra_route_three_opt.cuh": 786,
+      "three_opt_common.cuh": 616
+    },
+    "serial_tid0_loop_blocks": [],
+    "wc_l": {
+      "intra_route_three_opt.cuh": 786,
+      "three_opt_common.cuh": 616,
+      "three_opt_route_gpu.py": 315,
+      "three_opt_route_steepest.cu": 63,
+      "three_opt_route_triple_space.cuh": 270,
+      "vrp_route_prefix_buffers.cuh": 352
+    }
+  },
+  "n_customers": 100,
+  "population": 64
+}

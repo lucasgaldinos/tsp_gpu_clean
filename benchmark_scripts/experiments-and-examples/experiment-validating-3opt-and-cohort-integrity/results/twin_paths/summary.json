@@ -1,0 +1,44 @@
+{
+  "baseline_collides": true,
+  "baseline_head": {
+    "files_after_both_writes": [
+      "eil51_CPU.json"
+    ],
+    "paths": {
+      "CVRP": [
+        "eil51_CPU.json",
+        "eil51_stats.json"
+      ],
+      "TSP": [
+        "eil51_CPU.json",
+        "eil51_stats.json"
+      ]
+    },
+    "problem_type_that_survived": "CVRP"
+  },
+  "working_tree": {
+    "checkpoint_files": [
+      "eil51_CPU.json",
+      "eil51_CVRP_CPU.json",
+      "eil51_CVRP_FullGPUModular.json",
+      "eil51_FullGPUModular.json"
+    ],
+    "paths": {
+      "CVRP": {
+        "checkpoint_CPU": "eil51_CVRP_CPU.json",
+        "stats": "eil51_CVRP_stats.json"
+      },
+      "TSP": {
+        "checkpoint_CPU": "eil51_CPU.json",
+        "stats": "eil51_stats.json"
+      }
+    },
+    "report_last_log_line": "INFO: Reports regenerated in /home/lucas_galdino/chimera/gpu_accelerated_clean.worktrees/architecture-analysis-and-benchmark-update/benchmark_scripts/experiments-and-examples/experiment-validating-3opt-and-cohort-integrity/results/twin_paths/current (2 problem(s), artifacts=none).",
+    "report_returncode": 0,
+    "stats_files_written_by_tsp_report": [
+      "eil51_CVRP_stats.json",
+      "eil51_stats.json"
+    ]
+  },
+  "working_tree_distinct": true
+}

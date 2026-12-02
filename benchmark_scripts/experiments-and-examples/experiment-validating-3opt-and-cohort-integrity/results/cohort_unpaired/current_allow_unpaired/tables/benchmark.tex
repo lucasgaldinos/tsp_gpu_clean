@@ -1,0 +1,80 @@
+% Benchmark - Auto-generated
+% Generated: 2026-12-02 13:13:23
+% Compile with: pdflatex benchmark.tex
+
+\documentclass[11pt,a4paper]{article}
+\usepackage{booktabs}  % Professional tables
+\usepackage{multirow}  % Row spanning
+\usepackage{geometry}  % Page margins
+\usepackage{caption}   % Better captions
+\geometry{margin=1in}
+\captionsetup{font=small,labelfont=bf}
+
+\title{Benchmark}
+\date{December 02, 2026}
+\author{Automated Benchmark Report}
+
+\begin{document}
+\maketitle
+
+\section{Summary Statistics by Problem}
+
+\begin{table}[htbp]
+\centering
+\caption{Summary Statistics by Problem. Speedup relative to baseline algorithm (CPU).}
+\label{tab:summary}
+\begin{tabular}{llrrrrr}
+\toprule
+Problem & Algorithm & Mean Cost & Std Dev & Gap (\%) & Time (s) & Speedup \\
+\midrule
+\multirow{2}{*}{eil51} & CPU             &    428.53 &    1.20 &    0.59 &     1.65 & 1.00$\times$ \\
+                     & FullGPUModular  &    428.70 &    1.06 &    0.63 &     0.02 & 101.02$\times$ \\
+\bottomrule
+\end{tabular}
+\vspace{0.5em}
+{\small \textit{Note:} Speedup calculated relative to CPU.}
+\end{table}
+\clearpage
+
+% Unpaired cohort exception (`--allow-unpaired-cohort`): the paired tests below truncate to the common prefix of runs for the checkpoints listed here.
+% - problem 'eil51': raw_seeds differ over the common prefix of 30 run(s): eil51_CPU.json=[42, 43, ..., 71] (30 seeds); eil51_FullGPUModular.json=[1042, 1043, ..., 1071] (30 seeds)
+\par\noindent\textit{Unpaired cohort exception (--allow-unpaired-cohort): the paired tests below truncate to the common prefix of runs for the checkpoints listed here.}\par
+\par\noindent{\small problem 'eil51': raw\_seeds differ over the common prefix of 30 run(s): eil51\_CPU.json=[42, 43, ..., 71] (30 seeds); eil51\_FullGPUModular.json=[1042, 1043, ..., 1071] (30 seeds)}\par
+
+\section{Algorithm Performance Comparison}
+
+\begin{table}[htbp]
+\centering
+\caption{Algorithm Performance Comparison Across All Problems (aggregated statistics)}
+\label{tab:algorithm_comparison}
+\begin{tabular}{lrrrrr}
+\toprule
+Algorithm & Mean Gap (\%) & Std Gap & Mean Time (s) & Std Time & Avg Speedup \\
+\midrule
+CPU             &     0.59 &    0.00 &     1.65 &     0.00 & 1.00$\times$ \\
+FullGPUModular  &     0.63 &    0.00 &     0.02 &     0.00 & 101.02$\times$ ($n=1$) \\
+\bottomrule
+\end{tabular}
+\vspace{0.5em}
+{\small \textit{Note:} Speedup calculated relative to CPU.}
+\end{table}
+\clearpage
+
+
+\begin{table}[htbp]
+\centering
+\caption{Average Phase Timings, Relative Share, and Dispersion (\% $\pm$ CV \%)}
+\label{tab:phase_timings}
+\begin{tabular}{llrccccccccr}
+\toprule
+Problem & Algorithm & Wall (ms) & Init & Sel & CX & Mut & Eval & LS & Surv & Host Sync & Sum/Wall \\
+\midrule
+eil51 & CPU & 1653.6 & 0.1\% (41\%) & 0.0\% (13\%) & 3.5\% (7\%) & 0.0\% (12\%) & 0.0\% (11\%) & 96.3\% (0\%) & 0.0\% (12\%) & 0.0\% (17\%) & 100.0\% \\
+eil51 & FullGPUModular & 16.4 & 7.8\% (42\%) & 7.8\% (10\%) & 8.4\% (10\%) & 10.0\% (8\%) & 5.0\% (14\%) & 8.5\% (13\%) & 9.8\% (9\%) & 41.1\% (11\%) & 98.3\% \\
+\bottomrule
+\end{tabular}
+\vspace{0.5em}
+{\small \textbf{Warning:} Executions with mean runtime $< 100$\,ms exhibit elevated relative host synchronization and dispatch overhead. Phase shares for sub-100\,ms runs should be interpreted with caution.}
+\end{table}
+
+\end{document}

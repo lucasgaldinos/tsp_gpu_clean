@@ -1,0 +1,31 @@
+{
+  "cells": [
+    {
+      "directed_ms": 260.41033200453967,
+      "iterations": 10,
+      "label": "GPU",
+      "mean_cost_directed": 33538.21875,
+      "mean_cost_in": 53105.09375,
+      "mean_cost_symmetric": 33538.21875,
+      "outputs_equal": true,
+      "population": 64,
+      "ratio_directed_over_symmetric": 1.4642104735825041,
+      "symmetric_ms": 177.8503409877885
+    },
+    {
+      "directed_ms": 1725.6238130212296,
+      "iterations": 3,
+      "label": "CPU",
+      "mean_cost_directed": 46205.0,
+      "mean_cost_in": 52813.5,
+      "mean_cost_symmetric": 46205.0,
+      "outputs_equal": true,
+      "population": 2,
+      "ratio_directed_over_symmetric": 1.2927032091109962,
+      "symmetric_ms": 1334.8955900000874
+    }
+  ],
+  "n": 100,
+  "reps": 3,
+  "seed": 7
+}

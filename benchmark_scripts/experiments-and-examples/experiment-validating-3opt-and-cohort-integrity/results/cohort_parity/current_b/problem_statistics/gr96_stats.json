@@ -1,0 +1,861 @@
+{
+  "problem_info": {
+    "name": "gr96",
+    "size": 96,
+    "optimal_cost": 55209.0,
+    "problem_id": 54,
+    "tsplib_name": "gr96",
+    "problem_type": "TSP",
+    "dimension": 96,
+    "edge_type": "GEO",
+    "edge_weight_type": "GEO",
+    "edge_weight_format": null,
+    "is_symmetric": true,
+    "comment": "Africa-Subproblem of 666-city TSP (Groetschel)",
+    "capacity": null,
+    "has_coordinates": true,
+    "has_display_coords": false,
+    "has_explicit_matrix": false,
+    "has_solution": false,
+    "source_file": "datasets_raw/problems/tsp/gr96.tsp",
+    "file_checksum": "d03f1f2a5dbddfff39fdfa2fa8982fa01708065dc638446633dd6ca1c5c56979"
+  },
+  "algorithms": {
+    "CPU": {
+      "mean_time": 4.806951163232831,
+      "std_time": 0.4222627932243198,
+      "mean_initial_cost": 321379.76666666666,
+      "std_initial_cost": 7352.25482037165,
+      "mean_cost": 55569.566666666666,
+      "std_cost": 117.99289380511753,
+      "mean_gap": 0.6530940003743351,
+      "std_gap": 0.21372039668372467,
+      "mean_generations": 10.2,
+      "std_generations": 0.5508613944197477,
+      "success_rate": 1.0,
+      "backend": "CPU",
+      "mean_phase_timings": {
+        "crossover": {
+          "total_ms": 123.06606263494662,
+          "calls": 10.2,
+          "mean_ms": 12.0653002583281
+        },
+        "evaluation": {
+          "total_ms": 1.981314830482006,
+          "calls": 11.2,
+          "mean_ms": 0.17690310986446484
+        },
+        "host_sync": {
+          "total_ms": 0.2419054668280296,
+          "calls": 21.4,
+          "mean_ms": 0.01130399377701073
+        },
+        "initialization": {
+          "total_ms": 1.7624870330716174,
+          "calls": 1.0,
+          "mean_ms": 1.7624870330716174
+        },
+        "local_search": {
+          "total_ms": 4676.143897531922,
+          "calls": 10.2,
+          "mean_ms": 458.44548015018853
+        },
+        "mutation": {
+          "total_ms": 1.4030821694177575,
+          "calls": 10.2,
+          "mean_ms": 0.1375570754331135
+        },
+        "selection": {
+          "total_ms": 0.9416144307275923,
+          "calls": 10.2,
+          "mean_ms": 0.09231514026741101
+        },
+        "survival": {
+          "total_ms": 0.8599996639532037,
+          "calls": 10.2,
+          "mean_ms": 0.08431369254443175
+        }
+      },
+      "phase_share_pct": {
+        "crossover": 2.5583860163197096,
+        "evaluation": 0.041375289873063964,
+        "host_sync": 0.0050545262693576795,
+        "initialization": 0.036436726049080694,
+        "local_search": 97.28053552630553,
+        "mutation": 0.029187169688906535,
+        "selection": 0.019608604213284555,
+        "survival": 0.01794261230473163
+      },
+      "phase_share_cv_pct": {
+        "crossover": 5.182822339823652,
+        "evaluation": 7.502192132304544,
+        "host_sync": 11.38289410327204,
+        "initialization": 35.662786296693234,
+        "local_search": 0.13842041245404196,
+        "mutation": 6.194024227398385,
+        "selection": 8.769806433460378,
+        "survival": 10.173824182935281
+      },
+      "algorithm_config": {
+        "population_size": 256,
+        "mutation_rate": 0.02,
+        "seed": 42,
+        "local_search_stage": "post_mutation",
+        "strategy_params": {
+          "initialization": {
+            "class": "InitializationRandom",
+            "return_gpu": false
+          },
+          "selection": {
+            "class": "SelectionTournament",
+            "k": 5
+          },
+          "crossover": {
+            "class": "CrossoverOrder"
+          },
+          "mutation": {
+            "class": "MutationSwap"
+          },
+          "local_search": {
+            "class": "LocalSearchCPUTwoOpt",
+            "max_iterations": 10,
+            "candidate_k": 20,
+            "mode": "best"
+          },
+          "evaluation": {
+            "class": "EvaluationCPUCost"
+          }
+        }
+      },
+      "strategies": {
+        "initialization": "InitializationRandom",
+        "selection": "SelectionTournament",
+        "crossover": "CrossoverOrder",
+        "mutation": "MutationSwap",
+        "local_search": "LocalSearchCPUTwoOpt",
+        "evaluation": "EvaluationCPUCost"
+      }
+    },
+    "FullGPUModular": {
+      "mean_time": 0.04273493732907809,
+      "std_time": 0.003756498659679228,
+      "mean_initial_cost": 321379.76666666666,
+      "std_initial_cost": 7352.25482037165,
+      "mean_cost": 55532.066666666666,
+      "std_cost": 139.59101179772517,
+      "mean_gap": 0.5851702922832629,
+      "std_gap": 0.2528410436662956,
+      "mean_generations": 10.166666666666666,
+      "std_generations": 0.46113303737741407,
+      "success_rate": 1.0,
+      "backend": "GPU",
+      "mean_phase_timings": {
+        "crossover": {
+          "total_ms": 2.5554255058523268,
+          "calls": 10.166666666666666,
+          "mean_ms": 0.25135332844449115
+        },
+        "evaluation": {
+          "total_ms": 1.3486916587377589,
+          "calls": 11.166666666666666,
+          "mean_ms": 0.12077835749890378
+        },
+        "host_sync": {
+          "total_ms": 25.484328623861074,
+          "calls": 21.333333333333332,
+          "mean_ms": 1.1945779042434879
+        },
+        "initialization": {
+          "total_ms": 1.6821713380826016,
+          "calls": 1.0,
+          "mean_ms": 1.6821713380826016
+        },
+        "local_search": {
+          "total_ms": 2.607881227352967,
+          "calls": 10.166666666666666,
+          "mean_ms": 0.25651290760848855
+        },
+        "mutation": {
+          "total_ms": 3.091355401556939,
+          "calls": 10.166666666666666,
+          "mean_ms": 0.3040677444154366
+        },
+        "selection": {
+          "total_ms": 2.334937994601205,
+          "calls": 10.166666666666666,
+          "mean_ms": 0.22966603225585625
+        },
+        "survival": {
+          "total_ms": 3.199839919883137,
+          "calls": 10.166666666666666,
+          "mean_ms": 0.31473835277539053
+        }
+      },
+      "phase_share_pct": {
+        "crossover": 5.921904610107281,
+        "evaluation": 3.1050475593722098,
+        "host_sync": 60.09568806045637,
+        "initialization": 3.8448718100143777,
+        "local_search": 6.052946526701794,
+        "mutation": 7.168257986573446,
+        "selection": 5.394580790072768,
+        "survival": 7.421088824726534
+      },
+      "phase_share_cv_pct": {
+        "crossover": 15.731859366963038,
+        "evaluation": 49.10783642346973,
+        "host_sync": 10.360525366162285,
+        "initialization": 43.24608102489492,
+        "local_search": 12.882990821325027,
+        "mutation": 14.300521180456954,
+        "selection": 19.154109023588553,
+        "survival": 13.88841963340247
+      },
+      "algorithm_config": {
+        "population_size": 256,
+        "mutation_rate": 0.02,
+        "seed": 42,
+        "local_search_stage": "post_mutation",
+        "strategy_params": {
+          "initialization": {
+            "class": "InitializationRandom",
+            "return_gpu": true
+          },
+          "selection": {
+            "class": "SelectionGPUTournament",
+            "k": 5
+          },
+          "crossover": {
+            "class": "CrossoverGPUOrder"
+          },
+          "mutation": {
+            "class": "MutationGPUSwap"
+          },
+          "local_search": {
+            "class": "LocalSearchGPUTwoOpt",
+            "max_iterations": 10,
+            "mode": "batch",
+            "candidate_k": 20,
+            "max_shared_tour_cities": 11520,
+            "threads_per_block": 256
+          },
+          "evaluation": {
+            "class": "EvaluationGPUCost",
+            "return_gpu": true,
+            "threads_per_block": 256
+          }
+        }
+      },
+      "strategies": {
+        "initialization": "InitializationRandom",
+        "selection": "SelectionGPUTournament",
+        "crossover": "CrossoverGPUOrder",
+        "mutation": "MutationGPUSwap",
+        "local_search": "LocalSearchGPUTwoOpt",
+        "evaluation": "EvaluationGPUCost"
+      }
+    },
+    "HybridNaive": {
+      "mean_time": 1.1633561709507678,
+      "std_time": 0.0715011492643162,
+      "mean_initial_cost": 321379.76666666666,
+      "std_initial_cost": 7352.25482037165,
+      "mean_cost": 55539.666666666664,
+      "std_cost": 123.89270478462633,
+      "mean_gap": 0.5989361637897203,
+      "std_gap": 0.22440671771744886,
+      "mean_generations": 10.366666666666667,
+      "std_generations": 0.5560534167675354,
+      "success_rate": 1.0,
+      "backend": "GPU",
+      "mean_phase_timings": {
+        "crossover": {
+          "total_ms": 122.19760621665046,
+          "calls": 10.366666666666667,
+          "mean_ms": 11.787550438905187
+        },
+        "evaluation": {
+          "total_ms": 2.237807858424882,
+          "calls": 11.366666666666667,
+          "mean_ms": 0.19687459165028287
+        },
+        "host_sync": {
+          "total_ms": 0.2718982674802343,
+          "calls": 21.733333333333334,
+          "mean_ms": 0.012510656479151885
+        },
+        "initialization": {
+          "total_ms": 1.3321753630104165,
+          "calls": 1.0,
+          "mean_ms": 1.3321753630104165
+        },
+        "local_search": {
+          "total_ms": 1033.7782088589545,
+          "calls": 10.366666666666667,
+          "mean_ms": 99.72137062948113
+        },
+        "mutation": {
+          "total_ms": 1.2206006872778137,
+          "calls": 10.366666666666667,
+          "mean_ms": 0.1177428315702071
+        },
+        "selection": {
+          "total_ms": 0.9202200376118223,
+          "calls": 10.366666666666667,
+          "mean_ms": 0.08876720620049731
+        },
+        "survival": {
+          "total_ms": 0.8855878297860423,
+          "calls": 10.366666666666667,
+          "mean_ms": 0.08542647875749604
+        }
+      },
+      "phase_share_pct": {
+        "crossover": 10.458657277131996,
+        "evaluation": 0.19220882945623494,
+        "host_sync": 0.02333560488790724,
+        "initialization": 0.11450116109461549,
+        "local_search": 88.90796657863226,
+        "mutation": 0.10453195567006938,
+        "selection": 0.07881420470939435,
+        "survival": 0.07601626894357179
+      },
+      "phase_share_cv_pct": {
+        "crossover": 14.307821226266881,
+        "evaluation": 9.752928037072893,
+        "host_sync": 8.996877847306742,
+        "initialization": 27.121872062726247,
+        "local_search": 1.7510275206292238,
+        "mutation": 12.278815826834474,
+        "selection": 12.2042601035543,
+        "survival": 8.502765815364299
+      },
+      "algorithm_config": {
+        "population_size": 256,
+        "mutation_rate": 0.02,
+        "seed": 42,
+        "local_search_stage": "post_mutation",
+        "strategy_params": {
+          "initialization": {
+            "class": "InitializationRandom",
+            "return_gpu": false
+          },
+          "selection": {
+            "class": "SelectionTournament",
+            "k": 5
+          },
+          "crossover": {
+            "class": "CrossoverOrder"
+          },
+          "mutation": {
+            "class": "MutationSwap"
+          },
+          "local_search": {
+            "class": "LocalSearchGPUTwoOpt",
+            "max_iterations": 10,
+            "mode": "naive",
+            "candidate_k": 20,
+            "max_shared_tour_cities": 11520,
+            "threads_per_block": 256
+          },
+          "evaluation": {
+            "class": "EvaluationCPUCost"
+          }
+        }
+      },
+      "strategies": {
+        "initialization": "InitializationRandom",
+        "selection": "SelectionTournament",
+        "crossover": "CrossoverOrder",
+        "mutation": "MutationSwap",
+        "local_search": "LocalSearchGPUTwoOpt",
+        "evaluation": "EvaluationCPUCost"
+      }
+    },
+    "HybridOptimized": {
+      "mean_time": 0.17594305236610427,
+      "std_time": 0.010314957646590824,
+      "mean_initial_cost": 321379.76666666666,
+      "std_initial_cost": 7352.25482037165,
+      "mean_cost": 55539.666666666664,
+      "std_cost": 123.89270478462633,
+      "mean_gap": 0.5989361637897203,
+      "std_gap": 0.22440671771744886,
+      "mean_generations": 10.366666666666667,
+      "std_generations": 0.5560534167675354,
+      "success_rate": 1.0,
+      "backend": "GPU",
+      "mean_phase_timings": {
+        "crossover": {
+          "total_ms": 128.76322556112427,
+          "calls": 10.366666666666667,
+          "mean_ms": 12.42088992551038
+        },
+        "evaluation": {
+          "total_ms": 3.1675310999465487,
+          "calls": 11.366666666666667,
+          "mean_ms": 0.2786684252152389
+        },
+        "host_sync": {
+          "total_ms": 0.31512325222138315,
+          "calls": 21.733333333333334,
+          "mean_ms": 0.014499536145155666
+        },
+        "initialization": {
+          "total_ms": 1.8404966986660536,
+          "calls": 1.0,
+          "mean_ms": 1.8404966986660536
+        },
+        "local_search": {
+          "total_ms": 37.640764043317176,
+          "calls": 10.366666666666667,
+          "mean_ms": 3.630941869130274
+        },
+        "mutation": {
+          "total_ms": 1.4556373479232814,
+          "calls": 10.366666666666667,
+          "mean_ms": 0.14041517825626507
+        },
+        "selection": {
+          "total_ms": 1.0572178386307012,
+          "calls": 10.366666666666667,
+          "mean_ms": 0.10198242816373322
+        },
+        "survival": {
+          "total_ms": 1.1080580588895828,
+          "calls": 10.366666666666667,
+          "mean_ms": 0.10688662947487935
+        }
+      },
+      "phase_share_pct": {
+        "crossover": 73.1425482424793,
+        "evaluation": 1.8062352932513546,
+        "host_sync": 0.17977262935206043,
+        "initialization": 1.0529780480682354,
+        "local_search": 21.419143446032738,
+        "mutation": 0.8262747031219807,
+        "selection": 0.6027192048913164,
+        "survival": 0.6312700475120263
+      },
+      "phase_share_cv_pct": {
+        "crossover": 1.7904380213897226,
+        "evaluation": 15.584757143221475,
+        "host_sync": 15.95705662377293,
+        "initialization": 44.136213043159444,
+        "local_search": 3.9215839985025855,
+        "mutation": 7.646150562952071,
+        "selection": 12.662858922406384,
+        "survival": 12.814835227754221
+      },
+      "algorithm_config": {
+        "population_size": 256,
+        "mutation_rate": 0.02,
+        "seed": 42,
+        "local_search_stage": "post_mutation",
+        "strategy_params": {
+          "initialization": {
+            "class": "InitializationRandom",
+            "return_gpu": false
+          },
+          "selection": {
+            "class": "SelectionTournament",
+            "k": 5
+          },
+          "crossover": {
+            "class": "CrossoverOrder"
+          },
+          "mutation": {
+            "class": "MutationSwap"
+          },
+          "local_search": {
+            "class": "LocalSearchGPUTwoOpt",
+            "max_iterations": 10,
+            "mode": "batch",
+            "candidate_k": 20,
+            "max_shared_tour_cities": 11520,
+            "threads_per_block": 256
+          },
+          "evaluation": {
+            "class": "EvaluationGPUCost",
+            "return_gpu": false,
+            "threads_per_block": 256
+          }
+        }
+      },
+      "strategies": {
+        "initialization": "InitializationRandom",
+        "selection": "SelectionTournament",
+        "crossover": "CrossoverOrder",
+        "mutation": "MutationSwap",
+        "local_search": "LocalSearchGPUTwoOpt",
+        "evaluation": "EvaluationGPUCost"
+      }
+    }
+  },
+  "statistical_tests": {
+    "problem_name": "gr96",
+    "optimal_cost": 55209.0,
+    "baseline_algorithm": "CPU",
+    "friedman_test": {
+      "statistic": 0.7882352941176658,
+      "p_value": 0.852278877012078,
+      "statistic_f": 0.2562310431227808,
+      "df1": 3,
+      "df2": 87,
+      "p_value_f": 0.8567018806489282,
+      "significant": false,
+      "post_hoc_required": false,
+      "low_power": false
+    },
+    "nemenyi_posthoc": {
+      "critical_distance": 0.8563439241821607,
+      "mean_ranks": {
+        "CPU": 2.6666666666666665,
+        "FullGPUModular": 2.433333333333333,
+        "HybridNaive": 2.45,
+        "HybridOptimized": 2.45
+      },
+      "algorithm_names": [
+        "CPU",
+        "FullGPUModular",
+        "HybridNaive",
+        "HybridOptimized"
+      ],
+      "omnibus_significant": false,
+      "significant_pairs": []
+    },
+    "pairwise_comparisons": [
+      {
+        "comparison": "CPU vs FullGPUModular",
+        "metric_name": "cost",
+        "test_used": "wilcoxon_signed_rank",
+        "test_statistic": 188.5,
+        "df1": null,
+        "df2": null,
+        "p_value": 0.3654490375803874,
+        "mean_difference": 37.5,
+        "ci_95_lower": -38.0,
+        "ci_95_upper": 105.0,
+        "effect_size": 0.18924731182795698,
+        "test_justification": "demsar2006_wilcoxon_default",
+        "zero_differences_count": 0,
+        "effective_sample_size": 30,
+        "insufficient_power_warning": false,
+        "normality_p_value_a": 0.05343868754879464,
+        "normality_p_value_b": 0.10982733101487507,
+        "effect_interpretation": "small",
+        "p_value_corrected": 1.0,
+        "significant_after_correction": false
+      },
+      {
+        "comparison": "CPU vs HybridNaive",
+        "metric_name": "cost",
+        "test_used": "wilcoxon_signed_rank",
+        "test_statistic": 197.0,
+        "df1": null,
+        "df2": null,
+        "p_value": 0.46503461744962427,
+        "mean_difference": 29.9,
+        "ci_95_lower": -24.5,
+        "ci_95_upper": 82.0,
+        "effect_size": 0.1723076923076923,
+        "test_justification": "demsar2006_wilcoxon_default",
+        "zero_differences_count": 5,
+        "effective_sample_size": 25,
+        "insufficient_power_warning": false,
+        "normality_p_value_a": 0.05343868754879464,
+        "normality_p_value_b": 0.20796452961349354,
+        "effect_interpretation": "small",
+        "p_value_corrected": 1.0,
+        "significant_after_correction": false
+      },
+      {
+        "comparison": "CPU vs HybridOptimized",
+        "metric_name": "cost",
+        "test_used": "wilcoxon_signed_rank",
+        "test_statistic": 197.0,
+        "df1": null,
+        "df2": null,
+        "p_value": 0.46503461744962427,
+        "mean_difference": 29.9,
+        "ci_95_lower": -24.5,
+        "ci_95_upper": 82.0,
+        "effect_size": 0.1723076923076923,
+        "test_justification": "demsar2006_wilcoxon_default",
+        "zero_differences_count": 5,
+        "effective_sample_size": 25,
+        "insufficient_power_warning": false,
+        "normality_p_value_a": 0.05343868754879464,
+        "normality_p_value_b": 0.20796452961349354,
+        "effect_interpretation": "small",
+        "p_value_corrected": 1.0,
+        "significant_after_correction": false
+      },
+      {
+        "comparison": "FullGPUModular vs HybridNaive",
+        "metric_name": "cost",
+        "test_used": "wilcoxon_signed_rank",
+        "test_statistic": 222.5,
+        "df1": null,
+        "df2": null,
+        "p_value": 0.8370339826129827,
+        "mean_difference": -7.6,
+        "ci_95_lower": -76.0,
+        "ci_95_upper": 66.0,
+        "effect_size": -0.043010752688172046,
+        "test_justification": "demsar2006_wilcoxon_default",
+        "zero_differences_count": 0,
+        "effective_sample_size": 30,
+        "insufficient_power_warning": false,
+        "normality_p_value_a": 0.10982733101487507,
+        "normality_p_value_b": 0.20796452961349354,
+        "effect_interpretation": "negligible",
+        "p_value_corrected": 1.0,
+        "significant_after_correction": false
+      },
+      {
+        "comparison": "FullGPUModular vs HybridOptimized",
+        "metric_name": "cost",
+        "test_used": "wilcoxon_signed_rank",
+        "test_statistic": 222.5,
+        "df1": null,
+        "df2": null,
+        "p_value": 0.8370339826129827,
+        "mean_difference": -7.6,
+        "ci_95_lower": -76.0,
+        "ci_95_upper": 66.0,
+        "effect_size": -0.043010752688172046,
+        "test_justification": "demsar2006_wilcoxon_default",
+        "zero_differences_count": 0,
+        "effective_sample_size": 30,
+        "insufficient_power_warning": false,
+        "normality_p_value_a": 0.10982733101487507,
+        "normality_p_value_b": 0.20796452961349354,
+        "effect_interpretation": "negligible",
+        "p_value_corrected": 1.0,
+        "significant_after_correction": false
+      },
+      {
+        "comparison": "HybridNaive vs HybridOptimized",
+        "metric_name": "cost",
+        "test_used": "no_test_needed",
+        "test_statistic": 0.0,
+        "df1": null,
+        "df2": null,
+        "p_value": 1.0,
+        "mean_difference": 0.0,
+        "ci_95_lower": 0.0,
+        "ci_95_upper": 0.0,
+        "effect_size": 0.0,
+        "test_justification": "identical_samples_no_test_needed",
+        "zero_differences_count": 30,
+        "effective_sample_size": 0,
+        "insufficient_power_warning": true,
+        "normality_p_value_a": 0.20796452961349354,
+        "normality_p_value_b": 0.20796452961349354,
+        "effect_interpretation": "negligible",
+        "p_value_corrected": 1.0,
+        "significant_after_correction": false
+      }
+    ],
+    "friedman_test_time": {
+      "statistic": 90.0,
+      "p_value": 2.190570119285308e-19,
+      "statistic_f": Infinity,
+      "df1": 3,
+      "df2": 87,
+      "p_value_f": 0.0,
+      "significant": true,
+      "post_hoc_required": true,
+      "low_power": false
+    },
+    "nemenyi_posthoc_time": {
+      "critical_distance": 0.8563439241821607,
+      "mean_ranks": {
+        "CPU": 4.0,
+        "FullGPUModular": 1.0,
+        "HybridNaive": 3.0,
+        "HybridOptimized": 2.0
+      },
+      "algorithm_names": [
+        "CPU",
+        "FullGPUModular",
+        "HybridNaive",
+        "HybridOptimized"
+      ],
+      "omnibus_significant": true,
+      "significant_pairs": [
+        {
+          "algorithm_i": "CPU",
+          "algorithm_j": "FullGPUModular",
+          "p_value": 0.0,
+          "rank_difference": 3.0
+        },
+        {
+          "algorithm_i": "CPU",
+          "algorithm_j": "HybridNaive",
+          "p_value": 0.01435777100133151,
+          "rank_difference": 1.0
+        },
+        {
+          "algorithm_i": "CPU",
+          "algorithm_j": "HybridOptimized",
+          "p_value": 1.1829745627522925e-08,
+          "rank_difference": 2.0
+        },
+        {
+          "algorithm_i": "FullGPUModular",
+          "algorithm_j": "HybridNaive",
+          "p_value": 1.1829745627522925e-08,
+          "rank_difference": 2.0
+        },
+        {
+          "algorithm_i": "FullGPUModular",
+          "algorithm_j": "HybridOptimized",
+          "p_value": 0.01435777100133151,
+          "rank_difference": 1.0
+        },
+        {
+          "algorithm_i": "HybridNaive",
+          "algorithm_j": "HybridOptimized",
+          "p_value": 0.01435777100133151,
+          "rank_difference": 1.0
+        }
+      ]
+    },
+    "pairwise_comparisons_time": [
+      {
+        "comparison": "CPU vs FullGPUModular",
+        "metric_name": "time",
+        "test_used": "wilcoxon_signed_rank",
+        "test_statistic": 0.0,
+        "df1": null,
+        "df2": null,
+        "p_value": 1.862645149230957e-09,
+        "mean_difference": 4.764216225903753,
+        "ci_95_lower": 4.604634402523516,
+        "ci_95_upper": 4.864720207500795,
+        "effect_size": 1.0,
+        "test_justification": "demsar2006_wilcoxon_default",
+        "zero_differences_count": 0,
+        "effective_sample_size": 30,
+        "insufficient_power_warning": false,
+        "normality_p_value_a": 0.07322747807248459,
+        "normality_p_value_b": 0.0011722376821358483,
+        "effect_interpretation": "large",
+        "p_value_corrected": 1.1175870895385742e-08,
+        "significant_after_correction": true
+      },
+      {
+        "comparison": "CPU vs HybridNaive",
+        "metric_name": "time",
+        "test_used": "wilcoxon_signed_rank",
+        "test_statistic": 0.0,
+        "df1": null,
+        "df2": null,
+        "p_value": 1.862645149230957e-09,
+        "mean_difference": 3.643594992282063,
+        "ci_95_lower": 3.484604384015256,
+        "ci_95_upper": 3.7562099435162963,
+        "effect_size": 1.0,
+        "test_justification": "demsar2006_wilcoxon_default",
+        "zero_differences_count": 0,
+        "effective_sample_size": 30,
+        "insufficient_power_warning": false,
+        "normality_p_value_a": 0.07322747807248459,
+        "normality_p_value_b": 0.009197079084374926,
+        "effect_interpretation": "large",
+        "p_value_corrected": 1.1175870895385742e-08,
+        "significant_after_correction": true
+      },
+      {
+        "comparison": "CPU vs HybridOptimized",
+        "metric_name": "time",
+        "test_used": "wilcoxon_signed_rank",
+        "test_statistic": 0.0,
+        "df1": null,
+        "df2": null,
+        "p_value": 1.862645149230957e-09,
+        "mean_difference": 4.631008110866727,
+        "ci_95_lower": 4.472378980011854,
+        "ci_95_upper": 4.731297063015518,
+        "effect_size": 1.0,
+        "test_justification": "demsar2006_wilcoxon_default",
+        "zero_differences_count": 0,
+        "effective_sample_size": 30,
+        "insufficient_power_warning": false,
+        "normality_p_value_a": 0.07322747807248459,
+        "normality_p_value_b": 0.28643883947310433,
+        "effect_interpretation": "large",
+        "p_value_corrected": 1.1175870895385742e-08,
+        "significant_after_correction": true
+      },
+      {
+        "comparison": "FullGPUModular vs HybridNaive",
+        "metric_name": "time",
+        "test_used": "wilcoxon_signed_rank",
+        "test_statistic": 0.0,
+        "df1": null,
+        "df2": null,
+        "p_value": 1.862645149230957e-09,
+        "mean_difference": -1.1206212336216899,
+        "ci_95_lower": -1.145307958475314,
+        "ci_95_upper": -1.0904985014931299,
+        "effect_size": -1.0,
+        "test_justification": "demsar2006_wilcoxon_default",
+        "zero_differences_count": 0,
+        "effective_sample_size": 30,
+        "insufficient_power_warning": false,
+        "normality_p_value_a": 0.0011722376821358483,
+        "normality_p_value_b": 0.009197079084374926,
+        "effect_interpretation": "large",
+        "p_value_corrected": 1.1175870895385742e-08,
+        "significant_after_correction": true
+      },
+      {
+        "comparison": "FullGPUModular vs HybridOptimized",
+        "metric_name": "time",
+        "test_used": "wilcoxon_signed_rank",
+        "test_statistic": 0.0,
+        "df1": null,
+        "df2": null,
+        "p_value": 1.862645149230957e-09,
+        "mean_difference": -0.1332081150370262,
+        "ci_95_lower": -0.13770270900567994,
+        "ci_95_upper": -0.12836160548613407,
+        "effect_size": -1.0,
+        "test_justification": "demsar2006_wilcoxon_default",
+        "zero_differences_count": 0,
+        "effective_sample_size": 30,
+        "insufficient_power_warning": false,
+        "normality_p_value_a": 0.0011722376821358483,
+        "normality_p_value_b": 0.28643883947310433,
+        "effect_interpretation": "large",
+        "p_value_corrected": 1.1175870895385742e-08,
+        "significant_after_correction": true
+      },
+      {
+        "comparison": "HybridNaive vs HybridOptimized",
+        "metric_name": "time",
+        "test_used": "wilcoxon_signed_rank",
+        "test_statistic": 0.0,
+        "df1": null,
+        "df2": null,
+        "p_value": 1.862645149230957e-09,
+        "mean_difference": 0.9874131185846636,
+        "ci_95_lower": 0.9577435129904188,
+        "ci_95_upper": 1.009211203432642,
+        "effect_size": 1.0,
+        "test_justification": "demsar2006_wilcoxon_default",
+        "zero_differences_count": 0,
+        "effective_sample_size": 30,
+        "insufficient_power_warning": false,
+        "normality_p_value_a": 0.009197079084374926,
+        "normality_p_value_b": 0.28643883947310433,
+        "effect_interpretation": "large",
+        "p_value_corrected": 1.1175870895385742e-08,
+        "significant_after_correction": true
+      }
+    ]
+  }
+}

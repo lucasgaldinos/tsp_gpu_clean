@@ -1,0 +1,71 @@
+{
+  "part_a": {
+    "corpus": [
+      "CPU: raw_seeds[:3]=[42, 43, 44]",
+      "FullGPUModular: raw_seeds[:3]=[1042, 1043, 1044]"
+    ],
+    "runs": {
+      "current_allow_unpaired": {
+        "files_written": [
+          "problem_statistics/eil51_stats.json",
+          "tables/benchmark.md",
+          "tables/benchmark.tex",
+          "tables/benchmark_macros.tex"
+        ],
+        "first_error_or_warning": "WARNING: --allow-unpaired-cohort in effect: problem 'eil51': raw_seeds differ over the common prefix of 30 run(s): eil51_CPU.json=[42, 43, ..., 71] (30 seeds); eil51_FullGPUModular.json=[1042, 1043, ..., 1071] (30 seeds)",
+        "returncode": 0,
+        "run": "current_allow_unpaired"
+      },
+      "current_no_flag": {
+        "files_written": [],
+        "first_error_or_warning": "ERROR: Cohort is not comparable:",
+        "returncode": 2,
+        "run": "current_no_flag"
+      },
+      "head_no_flag": {
+        "files_written": [
+          "problem_statistics/eil51_stats.json",
+          "tables/benchmark.md",
+          "tables/benchmark.tex",
+          "tables/benchmark_macros.tex"
+        ],
+        "first_error_or_warning": "",
+        "returncode": 0,
+        "run": "head_no_flag"
+      }
+    }
+  },
+  "part_b": {
+    "checkpoint_files": 60,
+    "corpus": "benchmark_scripts/experiments-and-examples/chapter4/results/checkpoints",
+    "returncodes": {
+      "current_a": 0,
+      "current_b": 0,
+      "head": 0
+    },
+    "working_tree_vs_head": {
+      "byte_identical": 18,
+      "different": [],
+      "files_compared": 20,
+      "identical_after_timestamp_normalisation": 2,
+      "only_in_left": [],
+      "only_in_right": [],
+      "timestamp_only_files": [
+        "tables/benchmark.md",
+        "tables/benchmark.tex"
+      ]
+    },
+    "working_tree_vs_working_tree": {
+      "byte_identical": 18,
+      "different": [],
+      "files_compared": 20,
+      "identical_after_timestamp_normalisation": 2,
+      "only_in_left": [],
+      "only_in_right": [],
+      "timestamp_only_files": [
+        "tables/benchmark.md",
+        "tables/benchmark.tex"
+      ]
+    }
+  }
+}
