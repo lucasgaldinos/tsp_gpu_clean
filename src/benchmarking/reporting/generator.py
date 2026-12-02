@@ -77,8 +77,13 @@ def generate_result_tables(
   artifacts: Sequence[ReportArtifact] | None = None,
   analysis: CohortAnalysis | None = None,
   alpha: float = 0.05,
+  name_suffix: str = "",
 ) -> dict[ReportArtifact, tuple[Path, ...]]:
-  """Generate selected benchmark report artifacts from a single ``CohortAnalysis`` pass."""
+  """Generate selected benchmark report artifacts from a single ``CohortAnalysis`` pass.
+
+  ``name_suffix`` (e.g. ``"_CVRP"``) is appended to every output file stem so one directory can hold the
+  reports of several problem types; the default ``""`` keeps the single-type file names.
+  """
   if analysis is None and not all_results:
     raise ValueError("all_results dictionary is empty")
 
@@ -102,6 +107,7 @@ def generate_result_tables(
     algorithm_order=effective_style.algorithm_order,
   )
   cohort = active_analysis.cohort
+  report_name = f"{benchmark_name}{name_suffix}"
   generated: dict[ReportArtifact, tuple[Path, ...]] = {}
 
   logging.info(
@@ -116,7 +122,7 @@ def generate_result_tables(
       all_results=cohort.results,
       problem_configs=cohort.problem_configs,
       output_dir=out_dir,
-      benchmark_name=benchmark_name,
+      benchmark_name=report_name,
       baseline_algorithm=baseline_algorithm,
       include_size_category_table=include_size_category_table,
       style=effective_style,
@@ -131,7 +137,7 @@ def generate_result_tables(
       all_results=cohort.results,
       problem_configs=cohort.problem_configs,
       output_dir=out_dir,
-      benchmark_name=benchmark_name,
+      benchmark_name=report_name,
       baseline_algorithm=baseline_algorithm,
       include_size_category_table=include_size_category_table,
       style=effective_style,
@@ -149,6 +155,7 @@ def generate_result_tables(
         output_dir=out_dir,
         baseline_algorithm=baseline_algorithm,
         style=effective_style,
+        filename=f"benchmark_macros{name_suffix}.tex",
         cohort=cohort,
         analysis=active_analysis,
       )
@@ -162,7 +169,7 @@ def generate_result_tables(
     generated["cd"] = _generate_cd_diagrams(
       analysis=active_analysis,
       output_dir=out_dir,
-      benchmark_name=benchmark_name,
+      benchmark_name=report_name,
       style=effective_style,
     )
 
@@ -175,6 +182,7 @@ def generate_result_tables(
         all_results=cohort.results,
         problem_configs=cohort.problem_configs,
         output_dir=figures_dir,
+        filename_stem=f"scaling_time_gap{name_suffix}",
         style=effective_style,
       )
       generated["plots"] = generated_plots

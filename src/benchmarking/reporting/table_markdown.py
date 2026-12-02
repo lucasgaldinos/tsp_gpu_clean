@@ -5,11 +5,29 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Any, LiteralString
 
+from benchmarking.analysis.gap_reference import RPD_NOTE, gap_label
+
 if TYPE_CHECKING:
   from collections.abc import Sequence
 
   from benchmarking.reporting.style import ReportStyle
   from benchmarking.reporting.table_reports import PhaseTimingRow, Table1Row
+
+
+def _hcp_no_cycle_notes(rows: Sequence[Table1Row]) -> list[str]:
+  """One note per `HCP` instance on which no algorithm ever reached cost 0 (no Hamiltonian cycle found)."""
+  by_problem: dict[str, list[Table1Row]] = {}
+  for row in rows:
+    if row.cycle_rate is not None:
+      by_problem.setdefault(row.problem, []).append(row)
+  notes: list[str] = []
+  for problem, problem_rows in by_problem.items():
+    if any((row.cycle_rate or 0.0) > 0.0 for row in problem_rows):
+      continue
+    best = min((row.best_cost for row in problem_rows if row.best_cost is not None), default=None)
+    detail = f" (best cost {best:g} non-graph edge(s) in the best tour)" if best is not None else ""
+    notes.append(f"*Note: No Hamiltonian cycle found for {problem}{detail}.*\n")
+  return notes
 
 
 def render_table1_markdown(
@@ -34,6 +52,18 @@ def render_table1_markdown(
   else:
     header_cols = "| Problem | Algorithm | Mean Cost | Std Dev | Gap (%) | Mean Time (s) | Speedup |"
     align_cols = "|:--------|:----------|----------:|--------:|--------:|--------------:|--------:|"
+  # A problem without optimum reports an RPD from the cohort best: the header and a marker say so.
+  gap_kinds = {row.gap_reference for row in rows if row.gap_reference != "none"}
+  gap_header = gap_label("Gap (%)", gap_kinds)
+  header_cols = header_cols.replace("| Gap (%) |", f"| {gap_header} |", 1)
+  mark_rpd = "cohort_best" in gap_kinds and "optimal" in gap_kinds
+  # HCP cohorts (`DP18-10`) get a "Cycle rate" column (fraction of runs ending at cost 0) right after the gap.
+  show_hcp_columns = any(row.cycle_rate is not None for row in rows)
+  if show_hcp_columns:
+    header_cols = header_cols.replace(f"| {gap_header} |", f"| {gap_header} | Cycle rate |", 1)
+    align_parts = align_cols.strip("|").split("|")
+    align_parts.insert(5, "-----------:")  # after the Gap (%) column (index 4)
+    align_cols = "|" + "|".join(align_parts) + "|"
   lines: list[str] = [
     f"# {report_title}\n",
     f"Generated: {time.strftime('%Y-%m-%d %H:%M:%S')}\n",
@@ -48,6 +78,10 @@ def render_table1_markdown(
     cost_cell = f"{row.mean_cost:.2f}" if row.mean_cost is not None else "—"
     std_cell = f"{row.std_cost:.2f}" if row.std_cost is not None else "—"
     gap_cell = f"{row.mean_gap:.2f}" if row.mean_gap is not None else "—"
+    if mark_rpd and row.mean_gap is not None and row.gap_reference == "cohort_best":
+      gap_cell += "‡"
+    if show_hcp_columns:
+      gap_cell += f" | {row.cycle_rate:.2f}" if row.cycle_rate is not None else " | —"
     alg_label = style.display_name(row.algorithm)
     if show_vrp_columns:
       feas_cell = f"{row.feasibility_rate:.1f}" if row.feasibility_rate is not None else "—"
@@ -63,6 +97,9 @@ def render_table1_markdown(
       )
 
   lines.append("")
+  lines.extend(_hcp_no_cycle_notes(rows))
+  if "cohort_best" in gap_kinds:
+    lines.append(f"*Note: {'‡ ' if mark_rpd else ''}{RPD_NOTE}*\n")
   if has_fallback:
     lines.append(
       f"*Note: Speedup calculated relative to {baseline_label}. "
@@ -82,15 +119,19 @@ def render_table2_markdown(
   show_vrp_columns: bool = False,
 ) -> list[str]:
   """Render Table 2 rows in Markdown format."""
+  gap_kinds = {str(s["gap_reference"]) for s in table2_stats if s.get("gap_reference") is not None}
+  mean_gap_header = gap_label("Mean Gap (%)", gap_kinds)
+  std_gap_header = gap_label("Std Gap", gap_kinds)
   if show_vrp_columns:
     header_cols = (
-      "| Algorithm | Mean Gap (%) | Std Gap | Feas. (%) | Vehicles | Mean Time (s) | Std Time | Avg Speedup |"
+      f"| Algorithm | {mean_gap_header} | {std_gap_header} | Feas. (%) | Vehicles | "
+      "Mean Time (s) | Std Time | Avg Speedup |"
     )
     align_cols = (
       "|:----------|-------------:|--------:|----------:|---------:|--------------:|---------:|------------:|"
     )
   else:
-    header_cols = "| Algorithm | Mean Gap (%) | Std Gap | Mean Time (s) | Std Time | Avg Speedup |"
+    header_cols = f"| Algorithm | {mean_gap_header} | {std_gap_header} | Mean Time (s) | Std Time | Avg Speedup |"
     align_cols = "|:----------|-------------:|--------:|--------------:|---------:|------------:|"
   lines: list[str] = [
     "## Table 2: Algorithm Performance Comparison (All Problems)\n",
@@ -116,6 +157,8 @@ def render_table2_markdown(
     else:
       lines.append(f"| {alg_label} | {gap_str} | {time_str} | {speedup_str} |")
 
+  if gap_kinds & {"cohort_best", "mixed"}:
+    lines.extend(["", f"*Note: {RPD_NOTE}*\n"])
   return lines
 
 

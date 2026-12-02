@@ -108,7 +108,7 @@ def test_benchmark_cli_tsp_dir_without_db_and_custom_unknown_optimal(
   md_text = (out_dir / "tables" / "benchmark.md").read_text(encoding="utf-8")
   assert "custom14" in md_text
   assert "Pure GA (OX + Swap)" in md_text
-  assert "| — |" in md_text
+  assert "RPD (%)" in md_text
   assert not (out_dir / "tables" / "benchmark.tex").exists()
   assert (out_dir / "figures" / "scaling_time_gap.pdf").is_file()
 

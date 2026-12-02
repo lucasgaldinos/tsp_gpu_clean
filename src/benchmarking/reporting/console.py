@@ -130,17 +130,24 @@ def log_problem_analysis(
     _log_omnibus("time", analysis.time_omnibus)
   _log_pairwise_section("time", analysis.time_pairwise, analysis.alpha, decimals=4)
 
-  opt_label = f"{analysis.optimal_cost}" if analysis.optimal_cost is not None else "unknown"
-  logging.info("\nSummary: %s (optimal=%s)", analysis.problem_name, opt_label)
+  cohort_best = analysis.gap_reference == "cohort_best"
+  if cohort_best:
+    logging.info(
+      "\nSummary: %s (no known optimum; RPD from cohort best cost=%s)", analysis.problem_name, analysis.reference_cost
+    )
+  else:
+    opt_label = f"{analysis.optimal_cost}" if analysis.optimal_cost is not None else "unknown"
+    logging.info("\nSummary: %s (optimal=%s)", analysis.problem_name, opt_label)
   logging.info(short_sep)
 
+  gap_header = "RPD (%)" if cohort_best else "Gap (%)"
   show_gpu_transfers = any(row.mean_h2d_mb > 0.0 or row.mean_d2h_mb > 0.0 for row in analysis.rows)
   if show_gpu_transfers:
     logging.info(
-      f"{'Algorithm':<20} {'Mean Cost':<15} {'Gap (%)':<12} {'Time (s)':<12} {'H2D (MB)':<12} {'D2H (MB)':<12}"
+      f"{'Algorithm':<20} {'Mean Cost':<15} {gap_header:<12} {'Time (s)':<12} {'H2D (MB)':<12} {'D2H (MB)':<12}"
     )
   else:
-    logging.info(f"{'Algorithm':<20} {'Mean Cost':<15} {'Gap (%)':<12} {'Time (s)':<12}")
+    logging.info(f"{'Algorithm':<20} {'Mean Cost':<15} {gap_header:<12} {'Time (s)':<12}")
   logging.info(short_sep)
 
   for row in analysis.rows:
@@ -153,6 +160,12 @@ def log_problem_analysis(
       )
     else:
       logging.info(f"{row.algorithm:<20} {cost_cell} {gap_cell} {row.mean_time:<12.2f}")
+
+  if any(row.cycle_rate is not None for row in analysis.rows):
+    logging.info("\nHamiltonian cycle rate (fraction of runs ending at cost 0):")
+    for row in analysis.rows:
+      rate_cell = f"{row.cycle_rate:.2f}" if row.cycle_rate is not None else "—"
+      logging.info("  %s: %s", row.algorithm, rate_cell)
 
   logging.info("\nSpeedups (relative to %s):", analysis.baseline_algorithm)
   for row in analysis.rows:
@@ -240,8 +253,9 @@ def log_cohort_analysis(
     agg = analysis.per_algorithm.get(alg)
     if agg is None:
       continue
+    gap_name = {"cohort_best": "mean_rpd", "mixed": "mean_gap_rpd"}.get(agg.gap_reference or "optimal", "mean_gap")
     gap_str = (
-      f"mean_gap={agg.mean_gap:.2f}% ± {agg.std_gap:.2f}%"
+      f"{gap_name}={agg.mean_gap:.2f}% ± {agg.std_gap:.2f}%"
       if (agg.mean_gap is not None and agg.std_gap is not None)
       else (
         f"mean_cost={agg.mean_cost:.2f} ± {agg.std_cost:.2f}"

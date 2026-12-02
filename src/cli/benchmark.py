@@ -96,8 +96,11 @@ def build_parser(*, epilog: str | None = None) -> argparse.ArgumentParser:
   parser.add_argument(
     "--output-dir",
     type=Path,
-    required=True,
-    help="Directory to write checkpoints, per-problem statistics, and optional reports",
+    default=Path("results"),
+    help=(
+      "Directory to write checkpoints, per-problem statistics, and optional reports "
+      "(default: 'results', relative to the working directory)"
+    ),
   )
   parser.add_argument(
     "--tsp-dir",

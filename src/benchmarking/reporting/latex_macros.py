@@ -103,6 +103,14 @@ def _format_pvalue_latex(p_val: float, decimal_separator: str = ".") -> str:
   return f"{p_val:.4f}".replace(".", decimal_separator)
 
 
+_GAP_MACRO_NAMES: dict[str, tuple[str, str]] = {
+  "optimal": ("meanGap", "stdGap"),
+  "cohort_best": ("meanRpd", "stdRpd"),
+  "mixed": ("meanGapRpd", "stdGapRpd"),
+}
+"""``(mean, std)`` macro stems per gap reference: optimality gap, RPD from the cohort best, or both."""
+
+
 def _emit_per_algorithm_macros(
   analysis: CohortAnalysis,
   tokens: dict[str, str],
@@ -115,8 +123,12 @@ def _emit_per_algorithm_macros(
     agg = analysis.per_algorithm.get(alg)
     if agg is not None:
       if agg.mean_gap is not None and agg.std_gap is not None:
-        lines.append(f"\\newcommand{{\\meanGap{tok}}}{{{_format_decimal_latex(agg.mean_gap, 2, decimal_separator)}}}")
-        lines.append(f"\\newcommand{{\\stdGap{tok}}}{{{_format_decimal_latex(agg.std_gap, 2, decimal_separator)}}}")
+        # An RPD from the cohort best is never published under the optimality-gap macro names.
+        mean_name, std_name = _GAP_MACRO_NAMES[agg.gap_reference or "optimal"]
+        mean_tex = _format_decimal_latex(agg.mean_gap, 2, decimal_separator)
+        std_tex = _format_decimal_latex(agg.std_gap, 2, decimal_separator)
+        lines.append(f"\\newcommand{{\\{mean_name}{tok}}}{{{mean_tex}}}")
+        lines.append(f"\\newcommand{{\\{std_name}{tok}}}{{{std_tex}}}")
       elif agg.mean_cost is not None and agg.std_cost is not None:
         lines.append(f"\\newcommand{{\\meanCost{tok}}}{{{_format_decimal_latex(agg.mean_cost, 2, decimal_separator)}}}")
         lines.append(f"\\newcommand{{\\stdCost{tok}}}{{{_format_decimal_latex(agg.std_cost, 2, decimal_separator)}}}")

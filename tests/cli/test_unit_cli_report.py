@@ -147,7 +147,7 @@ def test_report_cli_defaults_to_neutral_english_and_supports_selective_reports(t
   )
   assert exit_code == 0
   md_text = (out_dir / "tables" / "unknown_opt.md").read_text(encoding="utf-8")
-  assert "| — |" in md_text
+  assert "RPD (%)" in md_text
   assert "FullGPUModular" in md_text
   tex_text = (out_dir / "tables" / "unknown_opt.tex").read_text(encoding="utf-8")
   assert "\\label{tab:summary}" in tex_text

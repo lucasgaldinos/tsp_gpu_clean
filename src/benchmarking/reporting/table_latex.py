@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Any
 
+from benchmarking.analysis.gap_reference import RPD_NOTE, gap_label
 from benchmarking.reporting.style import escape_latex_identifier
 
 if TYPE_CHECKING:
@@ -27,12 +28,21 @@ def render_table1_latex(
   report_title = benchmark_name.replace("_", " ").title()
   safe_baseline = escape_latex_identifier(style.display_name(baseline_algorithm))
 
+  # A problem without optimum reports an RPD from the cohort best: the header and a marker say so.
+  gap_kinds = {row.gap_reference for row in rows if row.gap_reference != "none"}
+  gap_header = gap_label("Gap (\\%)", gap_kinds)
+  mark_rpd = "cohort_best" in gap_kinds and "optimal" in gap_kinds
+  # HCP cohorts (`DP18-10`) get a "Cycle rate" column (fraction of runs ending at cost 0) right after the gap.
+  show_hcp_columns = any(row.cycle_rate is not None for row in rows)
   tabular_spec = "\\begin{tabular}{llrrrrrrr}" if show_vrp_columns else "\\begin{tabular}{llrrrrr}"
   header_tex = (
-    "Problem & Algorithm & Mean Cost & Std Dev & Gap (\\%) & Feas. (\\%) & Vehicles & Time (s) & Speedup \\\\"
+    f"Problem & Algorithm & Mean Cost & Std Dev & {gap_header} & Feas. (\\%) & Vehicles & Time (s) & Speedup \\\\"
     if show_vrp_columns
-    else "Problem & Algorithm & Mean Cost & Std Dev & Gap (\\%) & Time (s) & Speedup \\\\"
+    else f"Problem & Algorithm & Mean Cost & Std Dev & {gap_header} & Time (s) & Speedup \\\\"
   )
+  if show_hcp_columns:
+    tabular_spec = f"{tabular_spec[:-1]}r}}"
+    header_tex = header_tex.replace(f"{gap_header} &", f"{gap_header} & Cycle rate &", 1)
   lines: list[str] = [
     f"% {report_title} - Auto-generated",
     f"% Generated: {time.strftime('%Y-%m-%d %H:%M:%S')}",
@@ -72,6 +82,10 @@ def render_table1_latex(
     cost_tex = f"{row.mean_cost:9.2f}" if row.mean_cost is not None else f"{'—':>9}"
     std_tex = f"{row.std_cost:7.2f}" if row.std_cost is not None else f"{'—':>7}"
     gap_tex = f"{row.mean_gap:7.2f}" if row.mean_gap is not None else f"{'—':>7}"
+    if mark_rpd and row.mean_gap is not None and row.gap_reference == "cohort_best":
+      gap_tex += "$^{\\ddagger}$"
+    if show_hcp_columns:
+      gap_tex += f" & {row.cycle_rate:7.2f}" if row.cycle_rate is not None else f" & {'—':>7}"
     if show_vrp_columns:
       feas_tex = f"{row.feasibility_rate:6.1f}" if row.feasibility_rate is not None else f"{'—':>6}"
       veh_tex = f"{row.mean_vehicles:6.2f}" if row.mean_vehicles is not None else f"{'—':>6}"
@@ -96,6 +110,9 @@ def render_table1_latex(
     )
   else:
     lines.append(f"{{\\small \\textit{{Note:}} Speedup calculated relative to {safe_baseline}.}}")
+  if "cohort_best" in gap_kinds:
+    marker = "$^{\\ddagger}$ " if mark_rpd else ""
+    lines.append(f"{{\\small \\textit{{Note:}} {marker}{RPD_NOTE}}}")
   lines.extend(["\\end{table}", "\\clearpage\n"])
   return lines
 
@@ -108,11 +125,15 @@ def render_table2_latex(
   show_vrp_columns: bool = False,
 ) -> list[str]:
   """Render Table 2 rows in LaTeX format."""
+  gap_kinds = {str(s["gap_reference"]) for s in table2_stats if s.get("gap_reference") is not None}
+  mean_gap_header = gap_label("Mean Gap (\\%)", gap_kinds)
+  std_gap_header = gap_label("Std Gap", gap_kinds)
   tabular_spec = "\\begin{tabular}{lrrrrrrr}" if show_vrp_columns else "\\begin{tabular}{lrrrrr}"
   header_tex = (
-    "Algorithm & Mean Gap (\\%) & Std Gap & Feas. (\\%) & Vehicles & Mean Time (s) & Std Time & Avg Speedup \\\\"
+    f"Algorithm & {mean_gap_header} & {std_gap_header} & Feas. (\\%) & Vehicles & "
+    "Mean Time (s) & Std Time & Avg Speedup \\\\"
     if show_vrp_columns
-    else "Algorithm & Mean Gap (\\%) & Std Gap & Mean Time (s) & Std Time & Avg Speedup \\\\"
+    else f"Algorithm & {mean_gap_header} & {std_gap_header} & Mean Time (s) & Std Time & Avg Speedup \\\\"
   )
   lines: list[str] = [
     "\\section{Algorithm Performance Comparison}\n",
@@ -145,12 +166,14 @@ def render_table2_latex(
       lines.append(f"{safe_alg:15} & {gap_tex} & {time_tex} & {tex_speedup:>12} \\\\")
 
   safe_baseline = escape_latex_identifier(style.display_name(baseline_algorithm))
+  rpd_note = [f"{{\\small \\textit{{Note:}} {RPD_NOTE}}}"] if gap_kinds & {"cohort_best", "mixed"} else []
   lines.extend(
     [
       "\\bottomrule",
       "\\end{tabular}",
       "\\vspace{0.5em}",
       f"{{\\small \\textit{{Note:}} Speedup calculated relative to {safe_baseline}.}}",
+      *rpd_note,
       "\\end{table}",
       "\\clearpage\n",
     ]

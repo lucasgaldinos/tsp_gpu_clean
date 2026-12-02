@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from benchmarking.analysis.cohort import BenchmarkCohort, resolve_algorithm_names
+from benchmarking.analysis.hcp import entry_cycle_rate
 from benchmarking.analysis.stats_utils import finite_metric
 from benchmarking.reporting.style import ReportStyle, categorize_by_size
 from benchmarking.reporting.table_latex import (
@@ -68,6 +69,11 @@ class Table1Row:
   is_last_problem: bool
   feasibility_rate: float | None = None
   mean_vehicles: float | None = None
+  cycle_rate: float | None = None
+  """`HCP` only: fraction of runs that ended at cost 0 (a Hamiltonian cycle); `None` for other problems."""
+  best_cost: float | None = None
+  gap_reference: str = "optimal"
+  """What ``mean_gap`` is measured against: ``optimal``, ``cohort_best`` (an RPD), or ``none`` (`HCP`)."""
 
 
 @dataclass(frozen=True)
@@ -119,6 +125,7 @@ def _compute_table1_rows(
     problem_base_alg = baseline_algorithm if not is_fallback else algs_in_problem[0]
     base_time = baseline_times.get(problem, float(prob_results[problem_base_alg]["mean_time"]))
     span = len(algs_in_problem)
+    gap_kind: str = cohort.gap_reference(problem).kind
 
     for alg_idx, alg in enumerate(algs_in_problem):
       rec = prob_results[alg]
@@ -133,7 +140,9 @@ def _compute_table1_rows(
           algorithm=alg,
           mean_cost=finite_metric(rec.get("mean_cost")),
           std_cost=finite_metric(rec.get("std_cost")),
-          mean_gap=finite_metric(rec.get("mean_gap")),
+          # An HCP tour costs a count of non-graph edges: the gap is undefined (`DP18-10`); a problem
+          # without optimum reports its RPD from the cohort best, labeled by ``gap_reference``.
+          mean_gap=cohort.reported_gap(problem, alg),
           mean_time=mean_time,
           speedup=speedup,
           is_baseline=is_base,
@@ -144,6 +153,9 @@ def _compute_table1_rows(
           is_last_problem=prob_idx == last_problem_idx,
           feasibility_rate=finite_metric(rec.get("feasibility_rate")),
           mean_vehicles=finite_metric(rec.get("mean_vehicles")),
+          cycle_rate=entry_cycle_rate(rec),
+          best_cost=finite_metric(rec.get("best_cost")),
+          gap_reference=gap_kind,
         )
       )
 
@@ -202,6 +214,7 @@ def _compute_table2_stats(
         "algorithm": alg,
         "mean_gap": agg.mean_gap,
         "std_gap": agg.std_gap,
+        "gap_reference": agg.gap_reference,
         "feasibility_rate": agg.mean_feasibility_rate,
         "mean_vehicles": agg.mean_vehicles,
         "mean_time": agg.mean_time if agg.mean_time is not None else 0.0,
@@ -369,6 +382,34 @@ def _compute_phase_timing_rows(cohort: BenchmarkCohort) -> tuple[list[PhaseTimin
   return rows, has_floor_warning
 
 
+_UNPAIRED_HEADLINE = (
+  "Unpaired cohort exception (`--allow-unpaired-cohort`): the paired tests below truncate to the common "
+  "prefix of runs for the checkpoints listed here."
+)
+
+
+def _unpaired_cohort_markdown(cohort: BenchmarkCohort) -> list[str]:
+  """Markdown callout recording that divergent seeds/run counts were exempted (empty for a paired cohort)."""
+  if not cohort.unpaired_notes:
+    return []
+  return ["> [!WARNING]", f"> {_UNPAIRED_HEADLINE}", *(f"> - {note}" for note in cohort.unpaired_notes), ""]
+
+
+def _unpaired_cohort_latex(cohort: BenchmarkCohort) -> list[str]:
+  """LaTeX comment plus visible note recording the exemption (empty for a paired cohort)."""
+  if not cohort.unpaired_notes:
+    return []
+
+  def _tex(text: str) -> str:
+    return text.replace("\\", "\\textbackslash{}").replace("_", "\\_").replace("`", "").replace("#", "\\#")
+
+  lines = [f"% {_UNPAIRED_HEADLINE}", *(f"% - {note}" for note in cohort.unpaired_notes)]
+  lines.append(f"\\par\\noindent\\textit{{{_tex(_UNPAIRED_HEADLINE)}}}\\par")
+  lines.extend(f"\\par\\noindent{{\\small {_tex(note)}}}\\par" for note in cohort.unpaired_notes)
+  lines.append("")
+  return lines
+
+
 def _prepare_table_inputs(
   all_results: Mapping[str, Mapping[str, Mapping[str, Any]]],
   problem_configs: Sequence[ProblemConfig],
@@ -440,6 +481,7 @@ def generate_markdown_tables(
       show_vrp_columns=show_vrp_columns,
     )
   )
+  md_lines.extend(_unpaired_cohort_markdown(active_cohort))
   md_lines.extend(render_table2_markdown(t2_stats, effective_style, show_vrp_columns=show_vrp_columns))
   if include_size_category_table:
     md_lines.extend(
@@ -491,6 +533,7 @@ def generate_latex_tables(
       show_vrp_columns=show_vrp_columns,
     )
   )
+  tex_lines.extend(_unpaired_cohort_latex(active_cohort))
   tex_lines.extend(
     render_table2_latex(t2_stats, effective_baseline, effective_style, show_vrp_columns=show_vrp_columns)
   )

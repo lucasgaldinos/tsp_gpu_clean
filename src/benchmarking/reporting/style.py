@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from benchmarking.analysis.stats_utils import finite_metric
+from benchmarking.typing_utils import is_any_dict, is_any_list
 
 if TYPE_CHECKING:
   from collections.abc import Mapping, Sequence
@@ -152,7 +153,7 @@ class ReportStyle:
   and unprefixed LaTeX table labels (``\\label{tab:summary}``).
   """
 
-  display_names: Mapping[str, str] = field(default_factory=dict)
+  display_names: Mapping[str, str] = field(default_factory=dict[str, str])
   decimal_separator: str = "."
   cd_decimal_sep: str = "."
   plot_decimal_comma: bool = False
@@ -205,23 +206,25 @@ def load_report_style(path: str | Path) -> ReportStyle:
     raise FileNotFoundError(f"Report style config not found: {style_path}")
 
   with style_path.open("r", encoding="utf-8") as fh:
-    raw = json.load(fh)
+    loaded: object = json.load(fh)
 
-  if not isinstance(raw, dict):
-    raise ValueError(f"Report style JSON must be an object, got {type(raw).__name__}: {style_path}")
+  if not isinstance(loaded, dict):
+    raise ValueError(f"Report style JSON must be an object, got {type(loaded).__name__}: {style_path}")
+  raw = cast("dict[str, Any]", loaded)
 
-  unknown_keys = sorted(set(raw.keys()) - _STYLE_ALLOWED_KEYS)
+  unknown_keys: list[str] = sorted(set(raw) - _STYLE_ALLOWED_KEYS)
   if unknown_keys:
     raise ValueError(f"Unknown key(s) in report style '{style_path}': {unknown_keys}")
 
   kwargs: dict[str, Any] = {k: v for k, v in raw.items() if k != "$schema"}
   if "display_names" in kwargs:
-    if not isinstance(kwargs["display_names"], dict):
+    names_obj: object = kwargs["display_names"]
+    if not is_any_dict(names_obj):
       raise ValueError("'display_names' must be a JSON object mapping variant keys to display labels")
-    for k, v in kwargs["display_names"].items():
+    for k, v in names_obj.items():
       if not isinstance(k, str) or not isinstance(v, str):
         raise ValueError("'display_names' entries must map string keys to string labels")
-    kwargs["display_names"] = dict(kwargs["display_names"])
+    kwargs["display_names"] = dict(names_obj)
 
   for bool_key in ("plot_decimal_comma", "show_size_guides"):
     if bool_key in kwargs and not isinstance(kwargs[bool_key], bool):
@@ -249,16 +252,15 @@ def load_report_style(path: str | Path) -> ReportStyle:
       raise ValueError(f"'plot_band_label' must be a string or null, got {type(kwargs['plot_band_label']).__name__}")
 
   if "size_thresholds" in kwargs:
-    raw_thresholds = kwargs["size_thresholds"]
-    if not isinstance(raw_thresholds, list) or len(raw_thresholds) != 2:
+    raw_thresholds: object = kwargs["size_thresholds"]
+    if not is_any_list(raw_thresholds) or len(raw_thresholds) != 2:
       raise ValueError("'size_thresholds' must be a 2-element JSON array [small_max, medium_max]")
     kwargs["size_thresholds"] = validate_size_thresholds(raw_thresholds)
   if "algorithm_order" in kwargs and kwargs["algorithm_order"] is not None:
-    if not isinstance(kwargs["algorithm_order"], list) or not all(
-      isinstance(x, str) for x in kwargs["algorithm_order"]
-    ):
+    order_obj: object = kwargs["algorithm_order"]
+    if not is_any_list(order_obj) or not all(isinstance(x, str) for x in order_obj):
       raise ValueError("'algorithm_order' must be a JSON array of strings or null")
-    kwargs["algorithm_order"] = tuple(kwargs["algorithm_order"])
+    kwargs["algorithm_order"] = tuple(order_obj)
 
   return ReportStyle(**kwargs)
 

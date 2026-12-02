@@ -23,9 +23,10 @@ from matplotlib.patches import Patch
 from matplotlib.ticker import FuncFormatter
 from scipy import stats
 
-from benchmarking.analysis.cohort import resolve_algorithm_names
+from benchmarking.analysis.cohort import extract_entry_size, resolve_algorithm_names
 from benchmarking.reporting.style import DEFAULT_SIZE_THRESHOLDS, ReportStyle, validate_size_thresholds
 from benchmarking.runner.checkpoint_io import load_checkpoints_dir
+from benchmarking.typing_utils import is_any_array_like
 
 if TYPE_CHECKING:
   from collections.abc import Mapping, Sequence
@@ -158,6 +159,11 @@ def _build_size_lookup(problem_configs: Sequence[ProblemConfig] | None) -> dict[
   return {cfg.name: int(cfg.size) for cfg in problem_configs}
 
 
+def _comma_decimal_formatter(x: float, _pos: int) -> str:
+  """Format a y-axis tick with one decimal and a decimal comma."""
+  return f"{x:.1f}".replace(".", ",")
+
+
 def _resolve_problem_size(
   problem_name: str,
   problem_entries: Mapping[str, Mapping[str, Any]],
@@ -169,14 +175,9 @@ def _resolve_problem_size(
     return configured_size
 
   for entry in problem_entries.values():
-    raw_size = entry.get("problem_size")
-    if isinstance(raw_size, (int, float)) and not isinstance(raw_size, bool) and int(raw_size) > 0:
-      return int(raw_size)
-    meta = entry.get("problem_metadata")
-    if isinstance(meta, dict):
-      meta_size = meta.get("dimension") if meta.get("dimension") is not None else meta.get("size")
-      if isinstance(meta_size, (int, float)) and not isinstance(meta_size, bool) and int(meta_size) > 0:
-        return int(meta_size)
+    size = extract_entry_size(entry)
+    if size is not None:
+      return size
   return None
 
 
@@ -200,8 +201,8 @@ def _summarize_metric(
       f"Unsupported dispersion_metric '{dispersion_metric}'. Expected one of {sorted(_VALID_DISPERSION_METRICS)}."
     )
 
-  raw_values = entry.get(raw_key)
-  if isinstance(raw_values, (list, tuple, np.ndarray)) and len(raw_values) > 0:
+  raw_values: object = entry.get(raw_key)
+  if is_any_array_like(raw_values) and len(raw_values) > 0:
     arr = np.asarray([float(v) for v in raw_values], dtype=float)
     arr = arr[np.isfinite(arr)]
     if arr.size >= 2:
@@ -752,7 +753,7 @@ def generate_scaling_plots(
     ax_gap.set_ylabel(effective_gap_ylabel)
     ax_gap.set_xlabel(resolved_xlabel)
     if resolved_decimal_comma:
-      ax_gap.yaxis.set_major_formatter(FuncFormatter(lambda x, _pos: f"{x:.1f}".replace(".", ",")))
+      ax_gap.yaxis.set_major_formatter(FuncFormatter(_comma_decimal_formatter))
     ax_gap.grid(True, which="major", linestyle="--", linewidth=0.5, alpha=0.35)
 
     suptitle_obj = fig.suptitle(resolved_title, y=0.98, fontsize=10) if resolved_title else None
