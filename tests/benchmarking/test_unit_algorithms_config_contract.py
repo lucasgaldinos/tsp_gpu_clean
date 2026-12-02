@@ -25,6 +25,7 @@ from benchmarking.runner.config_loader import (
   GAParams,
   ProblemConfig,
   load_algorithms_config,
+  load_all_configs,
   validate_configs,
 )
 from benchmarking.runner.schema_generator import (
@@ -59,6 +60,10 @@ EXAMPLE_ALGORITHM_CONFIGS: tuple[str, ...] = (
   "cpu-operators.example.json",
   "local-search-pipelines.example.json",
   "gpu-backends.example.json",
+)
+EXPERIMENTS_DIR = PROJECT_ROOT / "benchmark_scripts" / "experiments-and-examples"
+EXPERIMENT_ALGORITHM_CONFIGS: tuple[Path, ...] = tuple(
+  sorted(p for p in EXPERIMENTS_DIR.glob("*/configs/algorithms*.json") if not p.name.endswith(".schema.json"))
 )
 DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema"
 
@@ -223,6 +228,43 @@ def test_example_configs_instantiate_every_variant() -> None:
   assert modes == {"best", "first", "multi_move", "batch", "naive"}
 
 
+def test_experiment_algorithm_config_discovery_is_not_empty() -> None:
+  """WHAT: The glob feeding the experiment-config contract below.
+
+  WHY: An empty parametrization silently skips the contract instead of failing it.
+  EXPECTED: Chapter 4, the 3-opt experiment and both OX/PMX configs are discovered.
+  """
+  discovered = {f"{p.parents[1].name}/{p.name}" for p in EXPERIMENT_ALGORITHM_CONFIGS}
+  assert {
+    "chapter4/algorithms.json",
+    "experiment-comparing-3opt-and-2opt/algorithms.json",
+    "experiment-comparing-OX-and-PMX/algorithms.json",
+    "experiment-comparing-OX-and-PMX/algorithms.tuned.json",
+  } <= discovered
+
+
+@pytest.mark.parametrize(
+  "config_path",
+  EXPERIMENT_ALGORITHM_CONFIGS,
+  ids=[f"{p.parents[1].name}/{p.name}" for p in EXPERIMENT_ALGORITHM_CONFIGS],
+)
+def test_experiment_algorithm_configs_match_local_schema_and_pass_preflight(config_path: Path) -> None:
+  """WHAT: Every hand-written `algorithms*.json` under `benchmark_scripts/experiments-and-examples/*/configs/`.
+
+  WHY: Local schemas are regenerated from `STRATEGY_REGISTRY`, but these configs are edited by hand,
+  so a class rename can update one and miss the other (`BUG-119`, regressed by `f142462`). The only
+  other test loading them is `gpu`-marked and never runs under `-m "not gpu and not slow"`.
+  EXPECTED: Each file validates against its own `$schema`, and the real preflight returns no warnings.
+  """
+  raw = json.loads(config_path.read_text(encoding="utf-8"))
+  schema_path = (config_path.parent / raw["$schema"]).resolve()
+  jsonschema.validate(instance=raw, schema=json.loads(schema_path.read_text(encoding="utf-8")))
+
+  configs = load_all_configs(config_path.parent)
+  configs["ga_params"], configs["algorithms"] = load_algorithms_config(config_path)
+  assert validate_configs(configs) == []
+
+
 def _extract_oneof_builtin_branch_map(slot_schema: dict[str, Any]) -> dict[str, str]:
   """Map each built-in `oneOf` branch's `class.const` value to its referenced `$defs` key."""
   branch_map: dict[str, str] = {}
@@ -259,7 +301,7 @@ def test_algorithms_schema_matches_generator_and_registries_drift_contract() -> 
   WHY: Hand-maintained schemas drift silently when new strategies or `Literal` modes are added,
   and a single flat `strategy_slot` fails to partition strategies by PEP 544 protocol slots.
   EXPECTED:
-    (a) 6 per-slot `strategy_slot_*` `$defs` partition `STRATEGY_REGISTRY` (30) via `oneOf`,
+    (a) 6 per-slot `strategy_slot_*` `$defs` partition `STRATEGY_REGISTRY` (40) via `oneOf`,
         and `pipeline_step` covers `PIPELINE_STEP_REGISTRY` (5) via `oneOf` (no legacy `strategy_slot`);
     (b) every `$defs/params_*` key set equals the constructor signature parameters;
     (c) every `Literal`-derived `enum` matches `typing.get_args`;
@@ -288,7 +330,7 @@ def test_algorithms_schema_matches_generator_and_registries_drift_contract() -> 
     strategy_branches.update(slot_branch_map)
 
   assert set(strategy_branches.keys()) == set(STRATEGY_REGISTRY.keys())
-  assert len(strategy_branches) == len(STRATEGY_REGISTRY) == 32
+  assert len(strategy_branches) == len(STRATEGY_REGISTRY) == 40
 
   pipeline_step = defs["pipeline_step"]
   pipeline_branches = _extract_oneof_builtin_branch_map(pipeline_step)

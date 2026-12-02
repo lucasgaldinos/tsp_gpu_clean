@@ -102,6 +102,14 @@ ADVISORY_PARAM_METADATA: dict[str, dict[str, Any]] = {
     "$comment": "Advisory bound: tournament size or candidate-list width >= 1.",
     "description": "Tournament size (selection) or candidate-list width (initialization).",
   },
+  "hybrid_threshold": {
+    "minimum": 1,
+    "$comment": "Advisory bound: null keeps one warp per route; an integer >= 1 enables the block hand-off.",
+    "description": (
+      "Route 3-opt: routes with more customers than this are refined by the whole block instead of one warp; "
+      "null refines every route with one warp."
+    ),
+  },
   "max_iterations": {
     "minimum": 0,
     "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
