@@ -1,7 +1,7 @@
 """Unit tests for `CrossoverGPUPermOrder` (`DP11-11`, `BUG-22`, `OX-A`).
 
 Verifies 100% bit-identity between `CrossoverGPUPermOrder` and `CrossoverCPUPermOrder`
-across problem dimensions n in {52, 100, 200, 500, 1000, 2000} and closed routes
+across problem dimensions n in {52, 100, 200, 500, 1000, 2000} and depot-bounded routes
 with fixed depot endpoints.
 """
 
@@ -76,7 +76,7 @@ def test_gpu_order_crossover_matches_cpu_bit_identical(n: int) -> None:
 @pytest.mark.gpu
 @pytest.mark.parametrize("n", [14, 52, 100])
 def test_gpu_order_crossover_preserves_closed_route_depot_endpoints(n: int) -> None:
-  """WHAT: Crossover on closed tours [0, ..., 0] with fixed depot endpoints.
+  """WHAT: Crossover on depot-bounded tours [0, ..., 0] with fixed depot endpoints.
 
   WHY: OX-A requires that depot endpoints stay at index 0 and index n-1,
   and offspring must match CPU bit-for-bit.
@@ -160,7 +160,7 @@ def test_gpu_order_crossover_small_n_open_routes(n: int, pop_size: int) -> None:
 @pytest.mark.parametrize("n", [3, 4, 5])
 @pytest.mark.parametrize("pop_size", [2, 3])
 def test_gpu_order_crossover_small_n_closed_routes(n: int, pop_size: int) -> None:
-  """WHAT: Crossover on small closed tours [0, ..., 0] including degenerate n=3.
+  """WHAT: Crossover on small depot-bounded tours [0, ..., 0] including degenerate n=3.
 
   WHY: Closed tours with n=3 have only 1 interior city so cuts cannot be sampled without replacement.
   Both CPU and GPU must safely return the parents unchanged without raising ValueError.
@@ -193,8 +193,8 @@ def test_gpu_order_crossover_small_n_closed_routes(n: int, pop_size: int) -> Non
 def test_gpu_order_crossover_recovers_from_zero_filled_warmup() -> None:
   """WHAT: A zero-filled batch followed by an open permutation batch of equal `n`.
 
-  WHY: the removed `_is_closed_cache` keyed only on `n_cities`, so a warm-up batch
-  of zeros (`0 == 0`) marked the dimension closed and made every later open-tour
+  WHY: the removed `_has_depot_endpoints_cache` keyed only on `n_cities`, so a warm-up batch
+  of zeros (`0 == 0`) marked the dimension depot-bounded and made every later open-tour
   offspring diverge from the CPU reference (`BUG-24`).
 
   EXPECTED: the second call is bit-identical to `CrossoverCPUPermOrder` under the same seed.
@@ -209,15 +209,13 @@ def test_gpu_order_crossover_recovers_from_zero_filled_warmup() -> None:
   gpu_strategy.crossover_batch(cp.zeros((pop_size, n), dtype=cp.int32), context=poison_ctx)
 
   base = np.arange(n, dtype=np.int32)
-  population = np.stack(
-    [np.random.default_rng(700 + row).permutation(base) for row in range(pop_size)]
-  ).astype(np.int32)
+  population = np.stack([np.random.default_rng(700 + row).permutation(base) for row in range(pop_size)]).astype(
+    np.int32
+  )
   cpu_offspring = CrossoverCPUPermOrder(seed=5).crossover_batch(
     population.copy(), context=ProblemContext(problem, xp=np, seed=77)
   )
-  gpu_offspring = gpu_strategy.crossover_batch(
-    population.copy(), context=ProblemContext(problem, xp=cp, seed=77)
-  )
+  gpu_offspring = gpu_strategy.crossover_batch(population.copy(), context=ProblemContext(problem, xp=cp, seed=77))
 
   np.testing.assert_array_equal(np.asarray(gpu_offspring), np.asarray(cpu_offspring))
 

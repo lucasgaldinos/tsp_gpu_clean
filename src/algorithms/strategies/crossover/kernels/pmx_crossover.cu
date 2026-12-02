@@ -2,7 +2,7 @@
  * Modular GPU Partially Mapped Crossover (PMX) Kernel (1 Warp per Route)
  * =======================================================================
  *
- * Implements Partially Mapped Crossover (PMX) for TSP permutations and closed
+ * Implements Partially Mapped Crossover (PMX) for TSP permutations and
  * depot-bounded tours with:
  *   1. 1 warp (32 threads) per route (`route_idx = global_tid >> 5`, `lane_id = tid & 31`).
  *   2. Warp-private shared memory holding:
@@ -13,7 +13,7 @@
  *      distinct unmapped entries in `parent2[c1..c2]` trace disjoint chains to
  *      strictly distinct target positions outside `[c1, c2]`.
  *   4. Disjoint parent pairing `(2k, 2k+1)` sharing cut points `(c1, c2)`, odd
- *      trailing route passthrough, and fixed depot endpoints when `is_closed != 0`.
+ *      trailing route passthrough, and fixed depot endpoints when `has_depot_endpoints != 0`.
  */
 
 extern "C" __global__ void pmx_crossover_kernel(
@@ -23,7 +23,7 @@ extern "C" __global__ void pmx_crossover_kernel(
     int *__restrict__ offspring,      // [N * n]
     const int num_routes,
     const int n,
-    const int is_closed)
+    const int has_depot_endpoints)
 {
     extern __shared__ int s_mem[];
 
@@ -64,8 +64,8 @@ extern "C" __global__ void pmx_crossover_kernel(
         c2 = tmp;
     }
 
-    int stream_start = is_closed ? 1 : 0;
-    int stream_len = is_closed ? (n - 2) : n;
+    int stream_start = has_depot_endpoints ? 1 : 0;
+    int stream_len = has_depot_endpoints ? (n - 2) : n;
 
     if (stream_len <= 1)
     {
@@ -84,7 +84,7 @@ extern "C" __global__ void pmx_crossover_kernel(
     // Step 1: Parallel clear of child, inverse map, and segment membership
     for (int i = lane_id; i < n; i += 32)
     {
-        child[i] = (is_closed && (i == 0 || i == n - 1)) ? parent1[i] : -1;
+        child[i] = (has_depot_endpoints && (i == 0 || i == n - 1)) ? parent1[i] : -1;
         my_inv_p2[i] = -1;
         my_in_seg[i] = 0;
     }

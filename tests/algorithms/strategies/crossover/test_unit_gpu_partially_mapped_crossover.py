@@ -1,7 +1,7 @@
 """Unit tests for `CrossoverGPUPermPartiallyMapped` (`pmx_crossover.cu`).
 
 Verifies 100% bit-identity between `CrossoverGPUPermPartiallyMapped` and
-`CrossoverCPUPermPartiallyMapped` across open permutations, closed depot-bounded routes,
+`CrossoverCPUPermPartiallyMapped` across open permutations, depot-bounded routes,
 boundary dimensions, zero-filled warm-up resilience (`BUG-24`), telemetry counters,
 and `AlgorithmConfig.instantiate` + JSON Schema validation.
 """
@@ -147,7 +147,7 @@ def test_gpu_pmx_crossover_matches_cpu_bit_identical(n: int) -> None:
 @pytest.mark.gpu
 @pytest.mark.parametrize("n", [14, 52, 100])
 def test_gpu_pmx_crossover_preserves_closed_route_depot_endpoints(n: int) -> None:
-  """WHAT: Crossover on closed tours `[0, ..., 0]` with fixed depot endpoints.
+  """WHAT: Crossover on depot-bounded tours `[0, ..., 0]` with fixed depot endpoints.
 
   WHY: Depot endpoints must stay at index 0 and index `n-1`, and offspring must
   match the CPU implementation bit-for-bit.
@@ -244,7 +244,7 @@ def test_gpu_pmx_crossover_small_n_open_routes(n: int, pop_size: int) -> None:
 @pytest.mark.parametrize("n", [3, 4, 5])
 @pytest.mark.parametrize("pop_size", [2, 3])
 def test_gpu_pmx_crossover_small_n_closed_routes(n: int, pop_size: int) -> None:
-  """WHAT: Crossover on small closed tours `[0, ..., 0]` including degenerate `n=3`.
+  """WHAT: Crossover on small depot-bounded tours `[0, ..., 0]` including degenerate `n=3`.
 
   EXPECTED: Bit-identical offspring to CPU reference with depot ends preserved.
   """

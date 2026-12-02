@@ -9,7 +9,7 @@
  *   3. Cyclic streaming from parent 2 starting at (c2 + 1) % n compacted deterministically
  *      via __ballot_sync and __popc.
  *   4. Disjoint parent pairs (2k, 2k+1) sharing identical cut points (c1, c2) (OX-A).
- *   5. Preserving fixed depot endpoints when is_closed is non-zero (OX-A).
+ *   5. Preserving fixed depot endpoints when has_depot_endpoints is non-zero (OX-A).
  */
 
 extern "C" __global__ void order_crossover_kernel(
@@ -19,7 +19,7 @@ extern "C" __global__ void order_crossover_kernel(
     int *__restrict__ offspring,      // [N * n]
     const int num_routes,
     const int n,
-    const int is_closed)
+    const int has_depot_endpoints)
 {
     extern __shared__ unsigned char s_in_seg[];
 
@@ -69,9 +69,9 @@ extern "C" __global__ void order_crossover_kernel(
         c2 = tmp;
     }
 
-    int stream_start = is_closed ? 1 : 0;
-    int stream_len = is_closed ? (n - 2) : n;
-    int c2_rel = is_closed ? (c2 - 1) : c2;
+    int stream_start = has_depot_endpoints ? 1 : 0;
+    int stream_len = has_depot_endpoints ? (n - 2) : n;
+    int c2_rel = has_depot_endpoints ? (c2 - 1) : c2;
 
     if (stream_len <= 1)
     {
@@ -82,7 +82,7 @@ extern "C" __global__ void order_crossover_kernel(
         return;
     }
 
-    if (is_closed && lane_id == 0)
+    if (has_depot_endpoints && lane_id == 0)
     {
         child[0] = parent1[0];
         child[n - 1] = parent1[n - 1];

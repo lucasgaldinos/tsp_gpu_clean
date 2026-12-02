@@ -6,7 +6,7 @@ Provides pure CPU NumPy and accelerated GPU CUDA implementations of Order Crosso
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -29,6 +29,7 @@ from ..base import StrategyBase
 if TYPE_CHECKING:
   from numpy.random import Generator
 
+  from protocols.backend import RawKernel
   from protocols.problem_context import ProblemContext
   from protocols.types import Route, RouteOrRoutes, SeedLike
 
@@ -51,16 +52,16 @@ class CrossoverCPUPermOrder(StrategyBase, CrossoverStrategy):
     p2: np.ndarray,
     c1: int,
     c2: int,
-    is_closed: bool,
+    has_depot_endpoints: bool,
   ) -> np.ndarray:
     """Apply Order Crossover to a single pair of parent routes with fixed cut points."""
     n = len(p1)
     child = np.full(n, -1, dtype=np.int32)
-    stream_start = 1 if is_closed else 0
-    stream_len = (n - 2) if is_closed else n
-    c2_rel = (c2 - 1) if is_closed else c2
+    stream_start = 1 if has_depot_endpoints else 0
+    stream_len = (n - 2) if has_depot_endpoints else n
+    c2_rel = (c2 - 1) if has_depot_endpoints else c2
 
-    if is_closed:
+    if has_depot_endpoints:
       child[0] = p1[0]
       child[-1] = p1[-1]
 
@@ -95,7 +96,7 @@ class CrossoverCPUPermOrder(StrategyBase, CrossoverStrategy):
 
     cuts = sample_distinct_pairs(rng, 1, 0, size)[0]
     start, end = int(min(cuts[0], cuts[1])), int(max(cuts[0], cuts[1]))
-    return self._apply_ox(p1, p2, start, end, is_closed=False)
+    return self._apply_ox(p1, p2, start, end, has_depot_endpoints=False)
 
   def crossover(
     self,
@@ -118,7 +119,7 @@ class CrossoverCPUPermOrder(StrategyBase, CrossoverStrategy):
       return p1.copy()
     cuts = sample_distinct_pairs(rng, 1, low, high)[0]
     c1, c2 = int(min(cuts[0], cuts[1])), int(max(cuts[0], cuts[1]))
-    return self._apply_ox(p1, p2, c1, c2, is_closed=(low, high) != (0, n))
+    return self._apply_ox(p1, p2, c1, c2, has_depot_endpoints=(low, high) != (0, n))
 
   @time_strategy
   def crossover_batch(
@@ -140,7 +141,7 @@ class CrossoverCPUPermOrder(StrategyBase, CrossoverStrategy):
     low, high = resolve_route_bounds(n_cities, context=context, route_sample=batch_np[0])
     if n_cities <= 1 or high - low < 2:
       return restore_routes_shape(batch_np.copy(), was_1d, to_gpu=was_gpu)
-    is_closed: bool = (low, high) != (0, n_cities)
+    has_depot_endpoints: bool = (low, high) != (0, n_cities)
     offspring: np.ndarray = np.empty_like(batch_np, dtype=np.int32)
 
     rng: Generator = resolve_rng(context, self.rng)
@@ -151,8 +152,8 @@ class CrossoverCPUPermOrder(StrategyBase, CrossoverStrategy):
       i = 2 * k
       c1 = int(min(pairs[k, 0], pairs[k, 1]))
       c2 = int(max(pairs[k, 0], pairs[k, 1]))
-      offspring[i] = self._apply_ox(batch_np[i], batch_np[i + 1], c1, c2, is_closed)
-      offspring[i + 1] = self._apply_ox(batch_np[i + 1], batch_np[i], c1, c2, is_closed)
+      offspring[i] = self._apply_ox(batch_np[i], batch_np[i + 1], c1, c2, has_depot_endpoints)
+      offspring[i + 1] = self._apply_ox(batch_np[i + 1], batch_np[i], c1, c2, has_depot_endpoints)
 
     if num_routes % 2 == 1:
       offspring[-1] = batch_np[-1]
@@ -171,9 +172,9 @@ class CrossoverGPUPermOrder(StrategyBase, CrossoverStrategy):
   def __init__(self, seed: SeedLike = None) -> None:
     """Initialize GPU Order Crossover strategy."""
     super().__init__(seed)
-    self._kernel: Any = None
+    self._kernel: RawKernel | None = None
 
-  def _get_kernel(self) -> Any:
+  def _get_kernel(self) -> RawKernel:
     """Lazily compile and return the `order_crossover_kernel` CUDA kernel."""
     if self._kernel is None:
       self._kernel = load_kernel(
@@ -229,7 +230,7 @@ class CrossoverGPUPermOrder(StrategyBase, CrossoverStrategy):
       self.h2d_bytes += int(d_parents.nbytes)
 
     low, high = resolve_route_bounds(n_cities, context=context, route_sample=batch[0])
-    is_closed = (low, high) != (0, n_cities)
+    has_depot_endpoints = (low, high) != (0, n_cities)
 
     if n_cities <= 1 or high - low < 2:
       return restore_routes_shape(d_parents.copy() if input_on_gpu else batch.copy(), was_1d)
@@ -270,7 +271,7 @@ class CrossoverGPUPermOrder(StrategyBase, CrossoverStrategy):
         d_offspring,
         np.int32(num_routes),
         np.int32(n_cities),
-        np.int32(1 if is_closed else 0),
+        np.int32(1 if has_depot_endpoints else 0),
       ),
       shared_mem=shared_mem_bytes,
     )
