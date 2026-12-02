@@ -7,7 +7,7 @@ description: >
   validação de deriva e quarentena no preflight, alinhamento de coortes/estilos
   em relatórios, validação de slots/protocolos e comparação integral de bancos DuckDB.
 created: 2026-11-23
-status: final
+status: review
 author:
   - "Lucas Galdino"
   - "Antigravity"
@@ -30,6 +30,14 @@ modifications:
           `--extra-module`), carregamento relativo de `.py`, validação de passos
           `GenerationStep`/slots aninhados/parâmetros modulares, paridade
           `max_iterations >= 0` e campos opcionais `patience`/`optimal`.
+  - date_modified: 2026-11-30
+    modifications:
+      - description: >
+          Adição do Lote 4 (`Tasks 16.8` e `16.9`): correção da
+          regressão de `BUG-119` nos configs dos experimentos externos com teste de contrato
+          CPU sobre todos os `algorithms*.json` de `benchmark_scripts/experiments-and-examples/`,
+          e registro da passagem de tipagem estrita (`pyright` consultivo,
+          `benchmarking.typing_utils`) ainda não revisada nem commitada.
 related_files:
   - "[table-of-symbols.plan.md](./table-of-symbols.plan.md)"
   - "[plan-reorganization-and-typing.plan.md](./plan-reorganization-and-typing.plan.md)"
@@ -224,6 +232,42 @@ Os identificadores `DP16-*` e `BUG-96` a `BUG-102` têm registro canônico em [t
     - **Resumo:** `AlgorithmConfig` preserva `source_dir` para resolver módulos `.py` relativos sem `PYTHONPATH`; pré-voo e `instantiate` validam `GenerationStep`, slots de estratégias aninhadas e `MODULAR_ALGO_PARAMS`; `max_iterations == 0` passa a ser aceito; e `patience`/`optimal` tornam-se opcionais com rejeição estrita de booleanos.
     - **DoD atendido:** Suíte completa não-GPU/não-lenta, `mypy`, `ruff check`, `schema_generator --check` e `check_docs` (sobre os arquivos alterados) aprovados com código `0`.
 
+## Lote 4 — Contrato dos configs de experimentos e tipagem estrita pós-*merge* (Tasks 16.8–16.9)
+
+Este lote estende o escopo permitido acima a `benchmark_scripts/experiments-and-examples/*/configs/` (Task 16.8) e a anotações de tipo em `src/algorithms/`, `src/protocols/` e `src/utils/` (Task 16.9), sem alterar comportamento numérico.
+
+- [x] **Task 16.8: Corrigir a regressão de `BUG-119` nos configs dos experimentos externos e cobri-los com teste de contrato CPU (`BUG-119`)**
+
+  - **O quê:** Renomear `InitializationGPURandom` para `InitializationGPUPermRandom` e `InitializationGPUNearestNeighbor` para `InitializationGPUTourNearestNeighbor` nos configs dos experimentos externos e validar todo `algorithms*.json` de experimento contra o `$schema` local e o pré-voo real.
+  - **Por quê:** A renomeação por *backend* e representação (`f142462`) regenerou os esquemas locais, mas não atualizou os configs de experimento que referenciam as classes renomeadas; o pré-voo voltou a rejeitar 12 entradas (`Unknown strategy class 'InitializationGPURandom'`), e o único teste que carrega esses configs (`test_gpu_three_opt.py`) é marcado `gpu` e fica fora de `-m "not gpu and not slow"`.
+  - **Quem:** Agent (`implementer`).
+  - **Onde:** [algorithms.json (3-opt)](../../benchmark_scripts/experiments-and-examples/experiment-comparing-3opt-and-2opt/configs/algorithms.json), [algorithms.json (OX/PMX)](../../benchmark_scripts/experiments-and-examples/experiment-comparing-OX-and-PMX/configs/algorithms.json), [algorithms.tuned.json (OX/PMX)](../../benchmark_scripts/experiments-and-examples/experiment-comparing-OX-and-PMX/configs/algorithms.tuned.json), [test_unit_algorithms_config_contract.py](../../tests/benchmarking/test_unit_algorithms_config_contract.py).
+  - **Quando:** Sem dependências; reabre e fecha `BUG-119` (Fase 17).
+  - **Como:** Descobrir os configs por *glob* (`*/configs/algorithms*.json`, excluindo `*.schema.json`), parametrizar um teste por arquivo que execute `jsonschema.validate` contra o `$schema` local e exija `validate_configs(...) == []`, mais um teste que impeça a parametrização vazia; só então renomear as classes nos configs.
+  - **Esforço:** Trivial.
+  - **Impacto:** Restaura a execução dos experimentos de 3-opt e OX/PMX e transforma qualquer renomeação futura em falha de CI em CPU, antes de qualquer coleta em GPU.
+  - **DoD:** O teste falha nos 3 configs antes da renomeação e passa depois; `ruff`, `mypy` e `schema_generator --check` com código `0`.
+
+  + **Solution / O que foi feito:**
+    - **Arquivos alterados:**
+      + [algorithms.json (3-opt)](../../benchmark_scripts/experiments-and-examples/experiment-comparing-3opt-and-2opt/configs/algorithms.json), [algorithms.json (OX/PMX)](../../benchmark_scripts/experiments-and-examples/experiment-comparing-OX-and-PMX/configs/algorithms.json), [algorithms.tuned.json (OX/PMX)](../../benchmark_scripts/experiments-and-examples/experiment-comparing-OX-and-PMX/configs/algorithms.tuned.json)
+      + [test_unit_algorithms_config_contract.py::test_experiment_algorithm_config_discovery_is_not_empty](../../tests/benchmarking/test_unit_algorithms_config_contract.py), [test_unit_algorithms_config_contract.py::test_experiment_algorithm_configs_match_local_schema_and_pass_preflight](../../tests/benchmarking/test_unit_algorithms_config_contract.py)
+    - **Resumo:** 6 + 2 + 4 referências renomeadas; o novo contrato lê os configs de experimento diretamente (exceção deliberada à regra de *fixtures* herméticas, pois o objeto do teste são os próprios arquivos distribuídos) e importa os módulos externos `gpu_three_opt.py`/`gpu_pmx_crossover.py` sem tocar a GPU, já que ambos adquirem CuPy apenas via `require_gpu()` em tempo de chamada.
+    - **DoD atendido:** antes da renomeação, `pytest tests/benchmarking/test_unit_algorithms_config_contract.py -k experiment` -> `3 failed, 3 passed` (`jsonschema.exceptions.ValidationError: {'class': 'InitializationGPURandom', ...} is not valid under any of the given schemas`); depois, o arquivo inteiro -> `16 passed`, com `ruff check`, `ruff format --check`, `mypy` e `schema_generator --check` em código `0` (`2026-11-30`).
+
+- [ ] **Task 16.9: Revisar e integrar a passagem de tipagem estrita compatível com `pyright`**
+
+  - **O quê:** Revisar e commitar a passagem de tipagem já presente na árvore de trabalho: helpers `TypeGuard` em `benchmarking.typing_utils` (`is_any_dict`, `is_any_list`, `is_any_seq`, `is_any_array_like`, `is_real_number`) substituindo `isinstance` sobre valores `Any` em `cohort.py`, `constrained_statistics.py`, `problem_statistics.py` e `validate_consistency.py`; anotações `RawKernel | None` em `gpu_pack_core.py` e `order_crossover.py`; `NDArray[...]` explícitos em `delimiter_ops.py` e `statistics.py`; uso dos objetos de resultado do SciPy (`.statistic`/`.pvalue`) em vez de desempacotar tuplas; e `[tool.pyright]` + `pyright>=1.1.400` em `pyproject.toml`.
+  - **Por quê:** Sob Pyright `strict` (Pylance), `isinstance(x, list)` sobre `Any` estreita para `list[Unknown]` e propaga diagnósticos a jusante, que o `mypy` não aponta; o editor e o terminal passam a divergir sem uma configuração compartilhada.
+  - **Quem:** Agent (`implementer`) + revisão do usuário.
+  - **Onde:** [typing_utils.py](../../src/benchmarking/typing_utils.py), [test_unit_typing_utils.py](../../tests/benchmarking/test_unit_typing_utils.py), [cohort.py::extract_entry_size](../../src/benchmarking/analysis/cohort.py), [validate_consistency.py](../../src/benchmarking/database/validate_consistency.py), [statistics.py](../../src/benchmarking/analysis/statistics.py), [pyproject.toml](../../pyproject.toml) e mais 11 módulos em `src/`.
+  - **Quando:** Independente da Task 16.8.
+  - **Como:** Auditar o *diff* com `code-review-and-quality` (Regra 14 do `AGENTS.md`); confirmar que `cohort._extract_entry_size` -> `extract_entry_size` (agora público e importado por `scaling_plots.py`) não deixa chamadores antigos (Regra 10); instalar `pyright` no `.venv` (declarado, mas ausente: `No module named pyright`) e registrar a contagem de diagnósticos de `python -m pyright src/benchmarking`; commitar separadamente da Task 16.8.
+  - **Esforço:** Baixo.
+  - **Impacto:** Diagnósticos do editor reproduzíveis no terminal sem afrouxar o portão `mypy`.
+  - **DoD:** Revisão concluída, `pyright` instalado com resultado registrado, `mypy`/`ruff`/`pytest -m "not gpu and not slow"` em código `0` e *commit* atômico aprovado pelo usuário.
+  - **Estado atual (`2026-11-30`):** implementado e não commitado; `mypy src tests benchmark_scripts` -> `Success: no issues found in 228 source files` e a suíte não-GPU passa com a árvore de trabalho atual; falta a revisão, a instalação do `pyright` e o *commit*. O arquivo rastreado `help.md` (despejo antigo de transcrição) aparece como removido na mesma árvore de trabalho e deve ir para um *commit* próprio.
+
 ## Itens adiados
 
 - `TASK 14.7` (substituição de literais nos `.tex` da dissertação por macros de `benchmark_macros.tex`) permanece adiada em [plan-reorganization-and-typing.plan.md](./plan-reorganization-and-typing.plan.md) por decisão explícita do usuário.
@@ -231,8 +275,8 @@ Os identificadores `DP16-*` e `BUG-96` a `BUG-102` têm registro canônico em [t
 
 ## Handoff
 
-- **State**: done
-- **Last verified observation**: `rtk .venv/bin/pytest -q -m "not gpu and not slow" && rtk .venv/bin/mypy src tests benchmark_scripts && rtk .venv/bin/ruff check src tests benchmark_scripts && rtk .venv/bin/python -m benchmarking.runner.schema_generator --check` -> todos os portões aprovados com código `0` (2026-11-24)
-- **Next item**: Nenhum (Lote 3 da Fase 16 concluído; revisão do diff e commit mediante aprovação explícita do usuário)
-- **Open decisions**: Nenhuma | N/A | N/A
-- **Read first**: `plan-benchmarking-hardening.plan.md#decisões-fixadas`, `table-of-symbols.plan.md#fase-16-dp16`, `src/benchmarking/runner/schema_generator.py::generate_algorithms_schema`, `src/benchmarking/runner/config_loader.py::load_external_module`
+- **State**: in progress (Lotes 1–3 e `Task 16.8` concluídos; `Task 16.9` aguardando revisão)
+- **Last verified observation**: `.venv/bin/pytest -q tests/benchmarking/test_unit_algorithms_config_contract.py -k experiment` -> `3 failed, 3 passed` antes da renomeação dos configs e `16 passed` no arquivo inteiro depois (2026-11-30)
+- **Next item**: `Task 16.9` — revisar o *diff* de tipagem com `code-review-and-quality`, instalar `pyright` no `.venv` e propor *commits* atômicos (`Task 16.8`, `Task 16.9`, remoção de `help.md`) ao usuário
+- **Open decisions**: integrar `pyright` como portão de CI? | manter consultivo (atual) vs. portão sobre `src/benchmarking` | usuário
+- **Read first**: `plan-benchmarking-hardening.plan.md#decisões-fixadas`, `tests/benchmarking/test_unit_algorithms_config_contract.py::test_experiment_algorithm_configs_match_local_schema_and_pass_preflight`, `src/benchmarking/typing_utils.py`, `table-of-symbols.plan.md#fase-16-dp16`
