@@ -65,7 +65,7 @@ PMX preserves *absolute array indices* (Goldberg & Lingle's O-schemata). On a cy
 
 ## 2. CUDA Kernel Architecture (`pmx_crossover_kernel`)
 
-The GPU PMX kernel in [pmx_crossover.cu::pmx_crossover_kernel](../../../../src/algorithms/strategies/crossover/kernels/pmx_crossover.cu) mirrors the 1-warp-per-route architecture established for OX in [order_crossover.cu::order_crossover_kernel](../../../../src/algorithms/strategies/crossover/kernels/order_crossover.cu), using disjoint parent pairs $(2k, 2k+1)$ that share cut points $(c_1, c_2)$, passthrough of a trailing odd route, and fixed depot endpoints when `is_closed != 0`.
+The GPU PMX kernel in [pmx_crossover.cu::pmx_crossover_kernel](../../../../src/algorithms/strategies/crossover/kernels/pmx_crossover.cu) mirrors the 1-warp-per-route architecture established for OX in [order_crossover.cu::order_crossover_kernel](../../../../src/algorithms/strategies/crossover/kernels/order_crossover.cu), using disjoint parent pairs $(2k, 2k+1)$ that share cut points $(c_1, c_2)$, passthrough of a trailing odd route, and fixed depot endpoints when `has_depot_endpoints != 0`.
 
 ### 2.1 Warp-Private Shared Memory Layout ($5n$ Bytes per Warp)
 
@@ -91,7 +91,7 @@ Because CUDA requires block dimensions and dynamic shared-memory size to be rese
 
 All 32 lanes of a warp cooperate across four `__syncwarp()`-bounded phases:
 
-1. **Parallel Clear:** Lanes stride across $[0, n)$ setting `child[i] = -1` (or preserving `parent1[0]`/`parent1[n-1]` if `is_closed`), `my_inv_p2[i] = -1`, and `my_in_seg[i] = 0`.
+1. **Parallel Clear:** Lanes stride across $[0, n)$ setting `child[i] = -1` (or preserving `parent1[0]`/`parent1[n-1]` if `has_depot_endpoints`), `my_inv_p2[i] = -1`, and `my_in_seg[i] = 0`.
 2. **Inverse Map & Segment Copy:** Lanes populate `my_inv_p2[parent2[pos]] = pos` over `[stream_start, stream_start + stream_len)` and copy `parent1[c1..c2]` into `child[c1..c2]` while setting `my_in_seg[city] = 1`.
 3. **Parallel Mapping-Chain Resolution:** Lanes stride across `idx in [c1, c2]`. Whenever `val = parent2[idx]` satisfies `my_in_seg[val] == 0`, that lane follows `pos = my_inv_p2[parent1[pos]]` until `pos` exits `[c1, c2]` (bounded by `steps <= seg_len`) and writes `child[pos] = val`. Because $P_1$ and $P_2$ are permutations of the same city set, the mapping restricted to $[c_1, c_2]$ decomposes into disjoint chains and cycles; distinct unmapped elements in $P_2[c_1 \dots c_2]$ are guaranteed to terminate at strictly distinct positions outside $[c_1, c_2]$. Hence, Step 3 has **zero write conflicts and needs zero atomics**.
 4. **Parallel Unmapped Fill:** Lanes stride across `[stream_start, stream_start + stream_len)` and copy `parent2[pos]` wherever `child[pos] == -1`.
@@ -102,7 +102,7 @@ Compared to OX's branchless warp-ballot compaction (`__ballot_sync` + `__popc`),
 
 In a full-GPU modular GA pipeline (`InitializationRandom(return_gpu=true)`, `SelectionGPUTournament`, `MutationGPUPermSwap`, `EvaluationGPUCost(return_gpu=true)`):
 
-- **Zero Route Transfers:** `d_parents` and `d_offspring` remain 100% resident in GPU VRAM (`d2h_bytes == 0` on GPU-input calls). Topology detection via [route_helpers.py::resolve_route_bounds](../../../../src/utils/route_helpers.py) reads `context.is_closed` directly from host metadata without syncing `batch[0]`.
+- **Zero Route Transfers:** `d_parents` and `d_offspring` remain 100% resident in GPU VRAM (`d2h_bytes == 0` on GPU-input calls). Topology detection via [route_helpers.py::resolve_route_bounds](../../../../src/utils/route_helpers.py) reads `context.has_depot_endpoints` directly from host metadata without syncing `batch[0]`.
 - **Control-Only Cut-Point H2D ($8N$ bytes/generation):** Host Python draws $(c_1, c_2)$ using [route_helpers.py::sample_distinct_pairs](../../../../src/utils/route_helpers.py) so CPU and GPU implementations consume the identical NumPy RNG stream and remain bit-identical (`2 * N * 4 = 1,024 B` at $N=128$, vs. $\sim 513\text{ KB}$ one-way if route arrays at $n=1{,}002$ crossed PCIe).
 - **Host Stopwatch vs. CUDA Events:** Because `PhaseTimer` defaults to `use_cuda_events=False` (`time.perf_counter()`, measuring host enqueue latency rather than synchronized device completion), heavy asynchronous GPU kernels leak execution time into the next synchronization point (`Host Sync`). When GPU 2-opt was active, `LS` reported only $\sim 1.7\%$ while `Host Sync` absorbed $\sim 88\%$ of wall time; when 2-opt was disabled (`LocalSearchNoOp`), every GPU kernel finished in microseconds, `Host Sync` dropped to $9.0\%\text{–}13.6\%$, and per-generation wall time stabilized at $\sim 1.10\text{–}1.28\text{ ms/gen}$ (dominated by fixed Python/CuPy dispatch and host RNG overhead).
 

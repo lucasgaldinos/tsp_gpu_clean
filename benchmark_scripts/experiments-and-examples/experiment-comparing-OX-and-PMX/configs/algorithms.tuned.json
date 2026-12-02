@@ -15,7 +15,7 @@
       },
       "strategies": {
         "initialization": {
-          "class": "InitializationGPURandom",
+          "class": "InitializationGPUPermRandom",
           "params": {
             "return_gpu": true
           }
@@ -52,7 +52,7 @@
       },
       "strategies": {
         "initialization": {
-          "class": "InitializationGPURandom",
+          "class": "InitializationGPUPermRandom",
           "params": {
             "return_gpu": true
           }
@@ -90,7 +90,7 @@
       },
       "strategies": {
         "initialization": {
-          "class": "InitializationGPUNearestNeighbor",
+          "class": "InitializationGPUTourNearestNeighbor",
           "params": {
             "k": 20,
             "return_gpu": true
@@ -128,7 +128,7 @@
       },
       "strategies": {
         "initialization": {
-          "class": "InitializationGPUNearestNeighbor",
+          "class": "InitializationGPUTourNearestNeighbor",
           "params": {
             "k": 20,
             "return_gpu": true

@@ -98,7 +98,7 @@ class CrossoverGPUPermPartiallyMapped(StrategyBase, CrossoverStrategy):
       self.h2d_bytes += int(d_parents.nbytes)
 
     low, high = resolve_route_bounds(n_cities, context=context, route_sample=batch[0])
-    is_closed = (low, high) != (0, n_cities)
+    has_depot_endpoints = (low, high) != (0, n_cities)
 
     if n_cities <= 1 or high - low < 2:
       return restore_routes_shape(d_parents.copy() if input_on_gpu else batch.copy(), was_1d)
@@ -146,7 +146,7 @@ class CrossoverGPUPermPartiallyMapped(StrategyBase, CrossoverStrategy):
         d_offspring,
         np.int32(num_routes),
         np.int32(n_cities),
-        np.int32(1 if is_closed else 0),
+        np.int32(1 if has_depot_endpoints else 0),
       ),
       shared_mem=shared_mem_bytes,
     )

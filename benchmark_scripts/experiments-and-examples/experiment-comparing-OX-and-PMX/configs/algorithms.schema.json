@@ -868,6 +868,42 @@
           }
         },
         {
+          "title": "LocalSearchCPUTourThreeOpt",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchCPUTourThreeOpt",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_cpu_tour_three_opt",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchCPUTourThreeOptAsymmetric",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchCPUTourThreeOptAsymmetric",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_cpu_tour_three_opt_asymmetric",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
           "title": "LocalSearchCPUTourTwoOpt",
           "type": "object",
           "required": [
@@ -881,6 +917,24 @@
             },
             "params": {
               "$ref": "#/$defs/params_local_search_cpu_tour_two_opt",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchCPUTourTwoOptAsymmetric",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchCPUTourTwoOptAsymmetric",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_cpu_tour_two_opt_asymmetric",
               "description": "Constructor keyword arguments for this `local_search` strategy class."
             }
           }
@@ -904,6 +958,42 @@
           }
         },
         {
+          "title": "LocalSearchGPUTourThreeOpt",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchGPUTourThreeOpt",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_gpu_tour_three_opt",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchGPUTourThreeOptAsymmetric",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchGPUTourThreeOptAsymmetric",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_gpu_tour_three_opt_asymmetric",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
           "title": "LocalSearchGPUTourTwoOpt",
           "type": "object",
           "required": [
@@ -917,6 +1007,24 @@
             },
             "params": {
               "$ref": "#/$defs/params_local_search_gpu_tour_two_opt",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchGPUTourTwoOptAsymmetric",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchGPUTourTwoOptAsymmetric",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_gpu_tour_two_opt_asymmetric",
               "description": "Constructor keyword arguments for this `local_search` strategy class."
             }
           }
@@ -2049,7 +2157,113 @@
         }
       }
     },
+    "params_local_search_cpu_tour_three_opt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best",
+            "multi_move"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "inner_candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "skip_redundant_two_opt_cases": {
+          "type": "boolean"
+        }
+      }
+    },
+    "params_local_search_cpu_tour_three_opt_asymmetric": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best",
+            "multi_move"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "inner_candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "skip_redundant_two_opt_cases": {
+          "type": "boolean"
+        }
+      }
+    },
     "params_local_search_cpu_tour_two_opt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best",
+            "first",
+            "multi_move"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        }
+      }
+    },
+    "params_local_search_cpu_tour_two_opt_asymmetric": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -2142,7 +2356,178 @@
         }
       }
     },
+    "params_local_search_gpu_tour_three_opt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "batch",
+            "multi_move",
+            "naive"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "threads_per_block": {
+          "type": "integer",
+          "minimum": 32,
+          "$comment": "Advisory bound: GPU strategies clamp or derive block dimensions at runtime.",
+          "description": "CUDA threads per block for the GPU strategies (advisory lower bound)."
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "max_shared_tour_cities": {
+          "type": "integer",
+          "minimum": 2,
+          "$comment": "Advisory bound: minimum tour size for shared-memory caching.",
+          "description": "`n` above which the GPU 2-opt scans the tour tile by tile instead of caching it in shared memory (default 11 520)."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "inner_candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "skip_redundant_two_opt_cases": {
+          "type": "boolean"
+        }
+      }
+    },
+    "params_local_search_gpu_tour_three_opt_asymmetric": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "batch",
+            "multi_move",
+            "naive"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "threads_per_block": {
+          "type": "integer",
+          "minimum": 32,
+          "$comment": "Advisory bound: GPU strategies clamp or derive block dimensions at runtime.",
+          "description": "CUDA threads per block for the GPU strategies (advisory lower bound)."
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "max_shared_tour_cities": {
+          "type": "integer",
+          "minimum": 2,
+          "$comment": "Advisory bound: minimum tour size for shared-memory caching.",
+          "description": "`n` above which the GPU 2-opt scans the tour tile by tile instead of caching it in shared memory (default 11 520)."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "inner_candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "skip_redundant_two_opt_cases": {
+          "type": "boolean"
+        }
+      }
+    },
     "params_local_search_gpu_tour_two_opt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "batch",
+            "multi_move",
+            "naive"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "threads_per_block": {
+          "type": "integer",
+          "minimum": 32,
+          "$comment": "Advisory bound: GPU strategies clamp or derive block dimensions at runtime.",
+          "description": "CUDA threads per block for the GPU strategies (advisory lower bound)."
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "max_shared_tour_cities": {
+          "type": "integer",
+          "minimum": 2,
+          "$comment": "Advisory bound: minimum tour size for shared-memory caching.",
+          "description": "`n` above which the GPU 2-opt scans the tour tile by tile instead of caching it in shared memory (default 11 520)."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        }
+      }
+    },
+    "params_local_search_gpu_tour_two_opt_asymmetric": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
