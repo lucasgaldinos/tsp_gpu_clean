@@ -29,7 +29,16 @@ tsp-validate-db = "cli.checkpoints:validate_main"
 [project.optional-dependencies]
 # Mirror of `[dependency-groups].dev` below, kept for `pip install -e ".[dev]"` users.
 # The uv group is canonical (`uv sync` installs it by default); change both lists together.
-dev = ["jsonschema>=4.23.0", "mypy>=2.4.0", "pandas-stubs>=3.0.5.260914", "pytest>=8.4.2", "ruff>=0.17.3", "scipy-stubs>=1.18.1.1"]
+dev = ["jsonschema>=4.23.0", "mypy>=2.4.0", "pandas-stubs>=3.0.5.260914", "pyright>=1.1.400", "pytest>=8.4.2", "ruff>=0.17.3", "scipy-stubs>=1.18.1.1"]
+
+# Pylance (VS Code) and `pyright` CLI share this config, so editor diagnostics are reproducible in a terminal:
+# `.venv/bin/python -m pyright src/benchmarking`. Advisory, not a CI gate: mypy remains the gate.
+[tool.pyright]
+include = ["src"]
+exclude = ["src/algorithms/archive"]
+extraPaths = ["src"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
 
 [tool.pytest.ini_options]
 # `src/` is the import root: tests import `algorithms.x`, `protocols.y`, never `src.algorithms.x`.
@@ -135,6 +144,7 @@ dev = [
     "jsonschema>=4.23.0",
     "mypy>=2.4.0",
     "pandas-stubs>=3.0.5.260914",
+    "pyright>=1.1.400",
     "pytest>=8.4.2",
     "ruff>=0.17.3",
     "scipy-stubs>=1.18.1.1",
