@@ -68,28 +68,23 @@ def build_feasibility_aware_scores(
 
   feas_mask: NDArray[np.bool_] = np.asarray(is_feasible, dtype=bool)
   if feas_mask.shape != costs_arr.shape:
-    raise ValueError(
-      f"is_feasible shape {feas_mask.shape} must match costs shape {costs_arr.shape}."
-    )
+    raise ValueError(f"is_feasible shape {feas_mask.shape} must match costs shape {costs_arr.shape}.")
 
   if bool(np.all(feas_mask)):
     return costs_arr
 
   viol_arr: NDArray[np.float64] = (
-    np.zeros_like(costs_arr, dtype=np.float64)
-    if violations is None
-    else np.asarray(violations, dtype=np.float64)
+    np.zeros_like(costs_arr, dtype=np.float64) if violations is None else np.asarray(violations, dtype=np.float64)
   )
   if viol_arr.shape != costs_arr.shape:
-    raise ValueError(
-      f"violations shape {viol_arr.shape} must match costs shape {costs_arr.shape}."
-    )
+    raise ValueError(f"violations shape {viol_arr.shape} must match costs shape {costs_arr.shape}.")
 
   feasible_costs = costs_arr[feas_mask]
   finite_feasible = feasible_costs[np.isfinite(feasible_costs)]
   c_max = float(np.max(finite_feasible)) if finite_feasible.size > 0 else 0.0
 
   return np.where(feas_mask, costs_arr, c_max + 1.0 + viol_arr).astype(np.float64, copy=False)
+
 
 POSTHOCS_AVAILABLE = find_spec("scikit_posthocs") is not None
 
@@ -401,15 +396,15 @@ class StatisticalAnalyzer:
     zero variance (``std < 1e-10``), avoiding false ``p = 0.0`` or ``p = 1.0``
     sentinels. Never used to switch away from Wilcoxon signed-rank testing.
     """
-    arr = np.asarray(data, dtype=float)
+    arr: NDArray[np.float64] = np.asarray(data, dtype=float)
     if arr.size < 3 or not np.all(np.isfinite(arr)):
       return (float("nan"), False)
 
     if float(np.std(arr)) < 1e-10:
       return (float("nan"), False)
 
-    _, p_value = stats.shapiro(arr)
-    p_float = float(p_value)
+    shapiro_res = stats.shapiro(arr)
+    p_float = float(shapiro_res.pvalue)
     return (p_float, bool(p_float >= self.alpha))
 
   def compute_hodges_lehmann(
@@ -678,11 +673,13 @@ class StatisticalAnalyzer:
     if n_observations < 2 or bool(np.all(np.ptp(data_matrix, axis=1) == 0.0)):
       chi2, p_value = 0.0, 1.0
     else:
-      raw_chi2, raw_p = stats.friedmanchisquare(*data_sets)
+      friedman_res = stats.friedmanchisquare(*data_sets)
+      raw_chi2 = float(friedman_res.statistic)
+      raw_p = float(friedman_res.pvalue)
       if np.isnan(raw_chi2) or np.isnan(raw_p):
         chi2, p_value = 0.0, 1.0
       else:
-        chi2, p_value = float(raw_chi2), float(raw_p)
+        chi2, p_value = raw_chi2, raw_p
 
     statistic_f, df1, df2, p_value_f = compute_iman_davenport_f(
       chi2,
@@ -753,17 +750,19 @@ class StatisticalAnalyzer:
     if POSTHOCS_AVAILABLE:
       import scikit_posthocs as sp
 
-      p_matrix = sp.posthoc_nemenyi_friedman(oriented)
+      sp_mod: Any = sp
+      p_matrix: Any = sp_mod.posthoc_nemenyi_friedman(oriented)
       p_values_matrix = np.asarray(p_matrix.values, dtype=np.float64)
     else:
       ranks = np.apply_along_axis(rankdata, 1, oriented)
-      mean_ranks = np.mean(ranks, axis=0)
+      mean_ranks: NDArray[np.float64] = np.mean(ranks, axis=0)
       se = np.sqrt(k * (k + 1) / (12.0 * n_instances))
       p_values_matrix = np.ones((k, k), dtype=np.float64)
       for i in range(k):
         for j in range(i + 1, k):
-          q_stat = abs(mean_ranks[i] - mean_ranks[j]) / se
-          p_val = float(studentized_range.sf(q_stat, k, np.inf))
+          q_stat = float(abs(mean_ranks[i] - mean_ranks[j]) / se)
+          sf_val: Any = studentized_range.sf(q_stat, k, np.inf)
+          p_val = float(sf_val)
           p_values_matrix[i, j] = p_val
           p_values_matrix[j, i] = p_val
 

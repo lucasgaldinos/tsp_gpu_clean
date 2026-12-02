@@ -19,16 +19,37 @@ Date: 2025-11-23
 
 import json
 import math
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
 import duckdb
 import numpy as np
 import pandas as pd
+from pandas.api.typing import NaTType, NAType
 
 from benchmarking.database.schema import ALL_RUNS_BY_ID, COUNT_RUNS, TABLE_RUNS
+from benchmarking.typing_utils import is_any_array_like, is_real_number
 
 _EXCLUDED_COMPARE_COLUMNS: frozenset[str] = frozenset({"run_id", "created_at"})
+
+# Scalar cell types DuckDB returns through ``.df()``; mirrors the scalar overload of ``pd.isna``.
+_ScalarCell = (
+  str
+  | bytes
+  | bool
+  | int
+  | float
+  | complex
+  | date
+  | datetime
+  | timedelta
+  | np.integer[Any]
+  | np.floating[Any]
+  | np.complexfloating[Any, Any]
+  | NaTType
+  | NAType
+)
 
 
 def _is_scalar_na(value: Any) -> bool:
@@ -38,7 +59,8 @@ def _is_scalar_na(value: Any) -> bool:
   if isinstance(value, (list, tuple, dict, np.ndarray)):
     return False
   try:
-    return bool(pd.isna(value))
+    # Containers were rejected above, so what remains is a scalar DuckDB cell.
+    return bool(pd.isna(cast("_ScalarCell", value)))
   except (TypeError, ValueError):
     return False
 
@@ -50,17 +72,15 @@ def _values_equal(val1: Any, val2: Any) -> bool:
   if _is_scalar_na(val1) or _is_scalar_na(val2):
     return False
 
-  if isinstance(val1, (list, tuple, np.ndarray)) and isinstance(val2, (list, tuple, np.ndarray)):
-    seq1 = list(val1)
-    seq2 = list(val2)
+  if is_any_array_like(val1) and is_any_array_like(val2):
+    seq1: list[Any] = list(val1)
+    seq2: list[Any] = list(val2)
     return len(seq1) == len(seq2) and all(_values_equal(a, b) for a, b in zip(seq1, seq2, strict=True))
 
   if isinstance(val1, bool) or isinstance(val2, bool):
     return isinstance(val1, bool) and isinstance(val2, bool) and val1 == val2
 
-  if isinstance(val1, (int, float, np.integer, np.floating)) and isinstance(
-    val2, (int, float, np.integer, np.floating)
-  ):
+  if is_real_number(val1) and is_real_number(val2):
     return math.isclose(float(val1), float(val2), rel_tol=1e-9, abs_tol=1e-12)
 
   return bool(val1 == val2)
@@ -185,7 +205,7 @@ def validate_against_checkpoints(db_path: str, checkpoint_dir: str) -> tuple[boo
   conn.close()
 
   checkpoint_path = Path(checkpoint_dir)
-  mismatches = []
+  mismatches: list[dict[str, Any]] = []
   validated_count = 0
 
   checkpoint_index: dict[tuple[str, str, str], dict[str, Any]] = {}

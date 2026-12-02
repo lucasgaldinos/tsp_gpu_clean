@@ -18,11 +18,21 @@ from benchmarking.analysis.constrained_statistics import (
   compute_seed_averaged_deb_ranks,
   extract_entry_normalized_violations,
 )
+from benchmarking.analysis.gap_reference import (
+  AggregateGapReference,
+  GapReference,
+  GapReferenceKind,
+  aggregate_reference,
+  reference_gap_percent,
+  resolve_gap_reference,
+)
+from benchmarking.analysis.hcp import is_hcp_entry, is_hcp_problem
 from benchmarking.analysis.stats_utils import (
   finite_metric,
   geometric_mean_ratios,
   resolve_baseline_algorithm,
 )
+from benchmarking.typing_utils import is_any_list, is_any_seq
 from data_models.problem import VRP_PROBLEM_TYPES
 
 if TYPE_CHECKING:
@@ -65,9 +75,9 @@ def resolve_algorithm_names(
   return list(ordered.keys())
 
 
-def _extract_entry_size(entry: Mapping[str, Any]) -> int | None:
+def extract_entry_size(entry: Mapping[str, Any]) -> int | None:
   """Extract problem dimension from a checkpoint/result entry when present."""
-  size = _positive_int(entry.get("problem_size"))
+  size: int | None = _positive_int(entry.get("problem_size"))
   if size is not None:
     return size
   meta = entry.get("problem_metadata")
@@ -100,7 +110,7 @@ def derive_problem_configs(
     optimal: float | None = None
     for entry in all_results[problem_name].values():
       if size == 0:
-        found_size = _extract_entry_size(entry)
+        found_size: int | None = extract_entry_size(entry)
         if found_size is not None:
           size = found_size
       if optimal is None:
@@ -112,6 +122,157 @@ def derive_problem_configs(
 
   resolved.sort(key=lambda cfg: (cfg.size, cfg.name))
   return resolved
+
+
+class CohortIntegrityError(ValueError):
+  """A cohort that the paired/ranked tests cannot treat as comparable (`DP18-4`, `BUG-120` to `BUG-122`)."""
+
+
+def _cell_label(sources: Mapping[tuple[str, str], str] | None, problem: str, algorithm: str) -> str:
+  """Checkpoint file name of one ``(problem, algorithm)`` cell, or ``problem:algorithm`` when unknown."""
+  if sources is not None and (problem, algorithm) in sources:
+    return sources[(problem, algorithm)]
+  return f"{problem}:{algorithm}"
+
+
+def _describe_groups(groups: Mapping[Any, Sequence[str]]) -> str:
+  """Render ``value -> files`` groups as ``file_a, file_b=value; file_c=value``."""
+  return "; ".join(f"{', '.join(files)}={value}" for value, files in groups.items())
+
+
+def _seed_summary(seeds: tuple[int, ...]) -> str:
+  """Compact rendering of a seed prefix: all of it when short, else the first and last seeds."""
+  if len(seeds) <= 4:
+    return str(list(seeds))
+  return f"[{seeds[0]}, {seeds[1]}, ..., {seeds[-1]}] ({len(seeds)} seeds)"
+
+
+def _entry_run_count(entry: Mapping[str, Any]) -> int | None:
+  """Number of stored runs of one cell (``raw_costs`` length, else ``successful_runs``)."""
+  raw_costs = entry.get("raw_costs")
+  if is_any_seq(raw_costs):
+    return len(raw_costs)
+  return _positive_int(entry.get("successful_runs"))
+
+
+def _entry_seeds(entry: Mapping[str, Any]) -> tuple[int, ...] | None:
+  """``raw_seeds`` of one cell as a tuple, or ``None`` when the checkpoint stores none."""
+  raw_seeds = entry.get("raw_seeds")
+  if not is_any_seq(raw_seeds):
+    return None
+  return tuple(int(s) for s in raw_seeds)
+
+
+def _validate_problem(
+  problem: str,
+  prob_res: Mapping[str, Mapping[str, Any]],
+  sources: Mapping[tuple[str, str], str] | None,
+) -> tuple[list[str], list[str]]:
+  """Return ``(identity_errors, pairing_issues)`` for the algorithms of one problem name."""
+  algs = list(prob_res)
+  label = {alg: _cell_label(sources, problem, alg) for alg in algs}
+  identity: list[str] = []
+  pairing: list[str] = []
+
+  is_hcp = is_hcp_problem(prob_res)
+  fields: list[tuple[str, Mapping[str, Any]]] = [
+    ("problem_type", {a: str(prob_res[a].get("problem_type") or "TSP") for a in algs}),
+    ("dimension", {a: extract_entry_size(prob_res[a]) for a in algs}),
+  ]
+  if not is_hcp:  # the optimum of an HCP instance is never used: its gap is undefined (`DP18-10`)
+    fields.append(("optimum", {a: _positive_float(prob_res[a].get("optimal_cost")) for a in algs}))
+  for field_name, values in fields:
+    groups: dict[Any, list[str]] = {}
+    for alg in algs:
+      value = values[alg]
+      if field_name == "dimension" and value is None:
+        continue
+      groups.setdefault(value, []).append(label[alg])
+    if len(groups) > 1:
+      identity.append(f"problem {problem!r}: {field_name} differs across checkpoints: {_describe_groups(groups)}")
+
+  counts = {alg: _entry_run_count(prob_res[alg]) for alg in algs}
+  count_groups: dict[Any, list[str]] = {}
+  for alg in algs:
+    if counts[alg] is not None:
+      count_groups.setdefault(counts[alg], []).append(label[alg])
+  if len(count_groups) > 1:
+    pairing.append(f"problem {problem!r}: run count differs across checkpoints: {_describe_groups(count_groups)}")
+
+  known_counts = [c for c in counts.values() if c is not None]
+  prefix = min(known_counts) if known_counts else 0
+  seed_groups: dict[Any, list[str]] = {}
+  missing: list[str] = []
+  for alg in algs:
+    seeds = _entry_seeds(prob_res[alg])
+    if seeds is None:
+      missing.append(label[alg])
+      continue
+    seed_groups.setdefault(seeds[:prefix], []).append(label[alg])
+  if len(seed_groups) > 1 or (seed_groups and missing):
+    detail = _describe_groups({_seed_summary(k): v for k, v in seed_groups.items()})
+    if missing:
+      detail += f"; no raw_seeds stored: {', '.join(missing)}"
+    pairing.append(f"problem {problem!r}: raw_seeds differ over the common prefix of {prefix} run(s): {detail}")
+  return identity, pairing
+
+
+def validate_cohort(
+  all_results: Mapping[str, Mapping[str, Mapping[str, Any]]],
+  *,
+  sources: Mapping[tuple[str, str], str] | None = None,
+  allow_unpaired: bool = False,
+) -> tuple[str, ...]:
+  """Check that every algorithm of a problem solved the same instance on paired runs.
+
+  The paired tests (Wilcoxon/Holm per problem, Friedman/Nemenyi across problems; Demsar, 2006) pair
+  run ``i`` of each algorithm, which needs common random numbers (``run_seed = seed_base + run_idx``),
+  one instance, and one task. Always an error: ``problem_type``, dimension or optimum differing under
+  one problem name, and more than one ``problem_type`` in the cohort. Errors unless ``allow_unpaired``:
+  run counts or ``raw_seeds`` (over the common prefix) differing.
+
+  The ``tsp-report`` path never trips the multi-type rule: it partitions the checkpoints by
+  ``problem_type`` and validates one cohort per type. The rule stays as a guard for direct callers that
+  hand one mixed ``problem -> algorithm`` mapping to ``BenchmarkCohort.from_results``.
+
+  Args:
+      all_results: ``problem -> algorithm -> checkpoint payload``.
+      sources: Optional ``(problem, algorithm) -> checkpoint file name`` used to name divergent files.
+      allow_unpaired: Exempt divergent seeds and run counts, returning them as notes instead.
+
+  Returns:
+      The exempted pairing issues (empty unless ``allow_unpaired`` and some cell diverges).
+
+  Raises:
+      CohortIntegrityError: Listing every violation with the checkpoint files involved.
+  """
+  errors: list[str] = []
+  notes: list[str] = []
+  types_by_problem: dict[str, str] = {}
+  for problem in sorted(all_results):
+    prob_res = all_results[problem]
+    identity, pairing = _validate_problem(problem, prob_res, sources)
+    errors.extend(identity)
+    if allow_unpaired:
+      notes.extend(pairing)
+    else:
+      errors.extend(pairing)
+    first = next(iter(prob_res.values()), None)
+    if first is not None:
+      types_by_problem[problem] = str(first.get("problem_type") or "TSP")
+
+  distinct_types = sorted(set(types_by_problem.values()))
+  if len(distinct_types) > 1:
+    by_type = {t: [p for p, pt in sorted(types_by_problem.items()) if pt == t] for t in distinct_types}
+    errors.append(
+      f"cohort mixes problem types {distinct_types}: "
+      + "; ".join(f"{t}: {', '.join(ps)}" for t, ps in by_type.items())
+      + " (Friedman/Nemenyi rank methods over instances of one task)"
+    )
+
+  if errors:
+    raise CohortIntegrityError("Cohort is not comparable:\n  - " + "\n  - ".join(errors))
+  return tuple(notes)
 
 
 @dataclass(frozen=True)
@@ -136,6 +297,8 @@ class AlgorithmAggregate:
   std_time: float | None
   mean_feasibility_rate: float | None = None
   mean_vehicles: float | None = None
+  gap_reference: AggregateGapReference | None = None
+  """Reference of ``mean_gap``/``std_gap``: optimum, cohort best (RPD), or both across problems."""
 
 
 def _mean_and_sample_std(values: Sequence[float]) -> tuple[float | None, float | None]:
@@ -157,6 +320,8 @@ class BenchmarkCohort:
   algorithms: tuple[str, ...]
   problem_configs: tuple[ProblemConfig, ...]
   _config_by_name: Mapping[str, ProblemConfig]
+  unpaired_notes: tuple[str, ...] = ()
+  """Seed/run-count divergences exempted by ``allow_unpaired`` (empty for a paired cohort)."""
 
   @classmethod
   def from_results(
@@ -166,8 +331,17 @@ class BenchmarkCohort:
     *,
     algorithm_order: Sequence[str] | None = None,
     sort_problems: bool = True,
+    sources: Mapping[tuple[str, str], str] | None = None,
+    allow_unpaired: bool = False,
   ) -> BenchmarkCohort:
-    """Construct a validated ``BenchmarkCohort`` from nested result dictionaries."""
+    """Construct a ``BenchmarkCohort`` after validating that its algorithms are comparable.
+
+    See ``validate_cohort``: divergent ``problem_type``, dimension, optimum, or more than one
+    ``problem_type`` in the cohort always raise ``CohortIntegrityError``; divergent run counts or
+    ``raw_seeds`` raise it too unless ``allow_unpaired`` (recorded in ``unpaired_notes``).
+    ``sources`` maps ``(problem, algorithm)`` to the checkpoint file name used in error messages.
+    """
+    unpaired_notes = validate_cohort(all_results, sources=sources, allow_unpaired=allow_unpaired)
     problems = tuple(sorted(all_results.keys()) if sort_problems else list(all_results.keys()))
     algorithms = tuple(resolve_algorithm_names(all_results, algorithm_order))
     resolved_configs = tuple(derive_problem_configs(all_results, problem_configs))
@@ -178,6 +352,7 @@ class BenchmarkCohort:
       algorithms=algorithms,
       problem_configs=resolved_configs,
       _config_by_name=config_by_name,
+      unpaired_notes=unpaired_notes,
     )
 
   def baseline(self, requested: str | None = None, algorithms: Sequence[str] | None = None) -> str:
@@ -191,13 +366,15 @@ class BenchmarkCohort:
     if cfg is not None and cfg.size > 0:
       return int(cfg.size)
     for entry in self.results.get(problem, {}).values():
-      found = _extract_entry_size(entry)
+      found = extract_entry_size(entry)
       if found is not None:
         return found
     return None
 
   def problem_optimal(self, problem: str) -> float | None:
-    """Return reference optimal tour cost when known (> 0), else ``None``."""
+    """Return reference optimal tour cost when known (> 0), else ``None`` (always ``None`` for `HCP`)."""
+    if is_hcp_problem(self.results.get(problem, {})):
+      return None
     cfg = self._config_by_name.get(problem)
     if cfg is not None and cfg.optimal is not None and cfg.optimal > 0:
       return float(cfg.optimal)
@@ -205,6 +382,24 @@ class BenchmarkCohort:
       found = _positive_float(entry.get("optimal_cost"))
       if found is not None:
         return found
+    return None
+
+  def gap_reference(self, problem: str) -> GapReference:
+    """Reference the reported gap of ``problem`` is measured against (optimum, cohort best, or none)."""
+    return resolve_gap_reference(self.results.get(problem, {}), self.problem_optimal(problem))
+
+  def reported_gap(self, problem: str, algorithm: str) -> float | None:
+    """Gap shown in tables, macros and the console for ``(problem, algorithm)``.
+
+    The stored ``mean_gap`` (optimality gap) when the problem has an optimum, the RPD from the cohort's
+    best cost when it has none, ``None`` for `HCP` or an infeasible-only cell. The statistical tests keep
+    reading ``metric(..., "mean_gap")`` and are therefore unaffected by the cohort-best fallback.
+    """
+    reference = self.gap_reference(problem)
+    if reference.kind == "optimal":
+      return self.metric(problem, algorithm, "mean_gap")
+    if reference.kind == "cohort_best":
+      return reference_gap_percent(self.metric(problem, algorithm, "mean_cost"), reference.cost)
     return None
 
   def entry(self, problem: str, algorithm: str) -> Mapping[str, Any] | None:
@@ -219,6 +414,8 @@ class BenchmarkCohort:
     rec = self.entry(problem, algorithm)
     if rec is None:
       return None
+    if metric_key == "mean_gap" and is_hcp_entry(rec):
+      return None  # HCP costs count non-graph edges: no gap whatever the stored value (`DP18-10`)
     return finite_metric(rec.get(metric_key))
 
   def algorithms_for_problem(
@@ -276,7 +473,7 @@ class BenchmarkCohort:
   def _entry_is_infeasible(self, rec: Mapping[str, Any]) -> bool:
     """Return True when a ``(problem, algorithm)`` cell contains any infeasible repetition."""
     raw_feas = rec.get("raw_is_feasible")
-    if isinstance(raw_feas, list) and raw_feas:
+    if is_any_list(raw_feas) and raw_feas:
       return not all(bool(v) for v in raw_feas)
     feas_rate = finite_metric(rec.get("feasibility_rate"))
     if feas_rate is not None:
@@ -459,7 +656,14 @@ class BenchmarkCohort:
     problems: Sequence[str] | None = None,
   ) -> AlgorithmAggregate | None:
     """Compute cross-problem mean and sample SD (``ddof=1``) for gap, cost, and time."""
-    gaps = self.algorithm_metric_values(algorithm, "mean_gap", problems=problems)
+    target_probs = self.problems if problems is None else problems
+    gaps: list[float] = []
+    gap_kinds: list[GapReferenceKind] = []
+    for p in target_probs:
+      gap = self.reported_gap(p, algorithm)
+      if gap is not None:
+        gaps.append(gap)
+        gap_kinds.append(self.gap_reference(p).kind)
     costs = self.algorithm_metric_values(algorithm, "mean_cost", problems=problems)
     times = self.algorithm_metric_values(algorithm, "mean_time", problems=problems)
     feas_rates = self.algorithm_metric_values(algorithm, "feasibility_rate", problems=problems)
@@ -484,6 +688,7 @@ class BenchmarkCohort:
       std_time=std_time,
       mean_feasibility_rate=mean_feas,
       mean_vehicles=mean_veh,
+      gap_reference=aggregate_reference(gap_kinds),
     )
 
   def repetition_counts(self) -> list[int]:
@@ -491,20 +696,23 @@ class BenchmarkCohort:
     counts: list[int] = []
     for prob_res in self.results.values():
       for rec in prob_res.values():
-        reps = _positive_int(rec.get("repetitions")) or _positive_int(rec.get("successful_runs"))
+        reps: int | None = _positive_int(rec.get("repetitions")) or _positive_int(rec.get("successful_runs"))
         if reps is None:
           raw_times = rec.get("raw_times")
-          if isinstance(raw_times, (list, tuple)) and len(raw_times) > 0:
+          if is_any_seq(raw_times) and len(raw_times) > 0:
             reps = len(raw_times)
         if reps is not None:
           counts.append(reps)
     return counts
 
 
-__all__ = [
+__all__: list[str] = [
   "AlgorithmAggregate",
   "BenchmarkCohort",
+  "CohortIntegrityError",
   "SpeedupSummary",
   "derive_problem_configs",
+  "extract_entry_size",
   "resolve_algorithm_names",
+  "validate_cohort",
 ]

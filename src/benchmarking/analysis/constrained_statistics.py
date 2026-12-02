@@ -18,6 +18,7 @@ from scipy import stats
 
 from benchmarking.analysis.statistics import StatisticalAnalyzer, StatisticalSummary
 from benchmarking.analysis.stats_utils import finite_metric
+from benchmarking.typing_utils import is_any_list
 
 if TYPE_CHECKING:
   from collections.abc import Mapping, Sequence
@@ -34,7 +35,7 @@ def extract_entry_normalized_violations(
   """Extract per-run dimensionless ``hat_nu`` preferring ``raw_normalized_violations``."""
   for key in ("raw_normalized_violations", "raw_violations"):
     raw = entry.get(key)
-    if isinstance(raw, list) and raw and (expected_len is None or len(raw) >= expected_len):
+    if is_any_list(raw) and raw and (expected_len is None or len(raw) >= expected_len):
       return [float(v) for v in raw]
   return None
 
@@ -270,7 +271,7 @@ def _summary_only_deb_ranks(entries: Sequence[Mapping[str, Any]], metric_key: st
     raw_feas = rec.get("raw_is_feasible")
     feas_rate = finite_metric(rec.get("feasibility_rate"))
     if feas_rate is None:
-      if isinstance(raw_feas, list) and raw_feas:
+      if is_any_list(raw_feas) and raw_feas:
         feas_rate = 100.0 * sum(bool(v) for v in raw_feas) / len(raw_feas)
       else:
         feas_runs, succ_runs = rec.get("feasible_runs"), rec.get("successful_runs")
@@ -327,13 +328,13 @@ def compute_seed_averaged_deb_ranks(
 
   for rec in entries:
     raw_unpen, raw_costs = rec.get("raw_unpenalized_costs"), rec.get("raw_costs")
-    cost_src = raw_unpen if isinstance(raw_unpen, list) and raw_unpen else raw_costs
+    cost_src: Any = raw_unpen if is_any_list(raw_unpen) and raw_unpen else raw_costs
     raw_feas = rec.get("raw_is_feasible")
-    if not isinstance(cost_src, list) or not cost_src:
+    if not is_any_list(cost_src) or not cost_src:
       has_all_per_seed = False
       break
 
-    if isinstance(raw_feas, list) and raw_feas:
+    if is_any_list(raw_feas) and raw_feas:
       r_len = min(len(cost_src), len(raw_feas))
       feas_src = [bool(v) for v in raw_feas[:r_len]]
     else:

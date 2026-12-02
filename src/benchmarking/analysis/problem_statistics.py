@@ -25,6 +25,8 @@ from benchmarking.analysis.constrained_statistics import (
   constrained_paired_comparison,
   extract_entry_normalized_violations,
 )
+from benchmarking.analysis.gap_reference import GapReferenceKind, reference_gap_percent
+from benchmarking.analysis.hcp import entry_cycle_rate, is_hcp_problem
 from benchmarking.analysis.statistics import (
   OmnibusTestResult,
   StatisticalAnalyzer,
@@ -38,6 +40,7 @@ from benchmarking.analysis.stats_utils import (
   holm_bonferroni_correction,
   resolve_baseline_algorithm,
 )
+from benchmarking.typing_utils import is_any_list
 
 if TYPE_CHECKING:
   from collections.abc import Mapping, Sequence
@@ -66,7 +69,7 @@ def _get_data_field(results_dict: Mapping[str, Any], field: str) -> list[Any]:
     val = results_dict.get("raw_unpenalized_costs")
   if val is None:
     return []
-  return val if isinstance(val, list) else list(val)
+  return val if is_any_list(val) else list(val)
 
 
 def _resolve_metric_mean(
@@ -130,6 +133,8 @@ class AlgorithmProblemRow:
   speedup: float
   mean_h2d_mb: float = 0.0
   mean_d2h_mb: float = 0.0
+  cycle_rate: float | None = None
+  """`HCP` only: fraction of runs whose final cost is 0 (Hamiltonian cycle found); `None` otherwise."""
 
 
 @dataclass(frozen=True)
@@ -183,6 +188,10 @@ class ProblemAnalysis:
   algorithms: tuple[str, ...]
   alpha: float
   insufficient_data: bool = False
+  gap_reference: GapReferenceKind = "optimal"
+  """``cohort_best`` when the row gaps are RPDs from the best cost of the cohort (no known optimum)."""
+  reference_cost: float | None = None
+  """Best cost of the cohort the RPD is measured against (``cohort_best`` only)."""
   rows: tuple[AlgorithmProblemRow, ...] = ()
   cost_omnibus: OmnibusTestResult | None = None
   cost_pairwise: tuple[PairwiseComparisonRecord, ...] = ()
@@ -241,7 +250,7 @@ def _prepare_paired_problem_cost_inputs(
     results[name].get("raw_is_feasible") is not None for name in algorithm_names
   )
   if not has_vrp_feasibility:
-    cost_cols = [np.asarray(arr[:common_len], dtype=np.float64) for arr in paired_cost_data]
+    cost_cols: list[NDArray[np.float64]] = [np.asarray(arr[:common_len], dtype=np.float64) for arr in paired_cost_data]
     zero_viols = [np.zeros(common_len, dtype=np.float64) for _ in algorithm_names]
     all_feas = [np.ones(common_len, dtype=bool) for _ in algorithm_names]
     return cost_cols, zero_viols, all_feas, False
@@ -258,7 +267,7 @@ def _prepare_paired_problem_cost_inputs(
 
     col_cost = (
       np.asarray(raw_unpen[:common_len], dtype=np.float64)
-      if isinstance(raw_unpen, list) and len(raw_unpen) >= common_len
+      if is_any_list(raw_unpen) and len(raw_unpen) >= common_len
       else np.asarray(paired_cost_data[idx][:common_len], dtype=np.float64)
     )
     col_nu = (
@@ -268,7 +277,7 @@ def _prepare_paired_problem_cost_inputs(
     )
     col_feas = (
       np.asarray(raw_feas[:common_len], dtype=bool)
-      if isinstance(raw_feas, list) and len(raw_feas) >= common_len
+      if is_any_list(raw_feas) and len(raw_feas) >= common_len
       else np.ones(common_len, dtype=bool)
     )
     cost_cols.append(col_cost)
@@ -368,6 +377,7 @@ def analyze_problem(
   *,
   baseline_algorithm: str | None = None,
   strict_lengths: bool = False,
+  reference_cost: float | None = None,
 ) -> ProblemAnalysis:
   """Compute pure single-problem statistical analysis across multiple algorithms.
 
@@ -379,6 +389,9 @@ def analyze_problem(
       baseline_algorithm: Optional baseline algorithm name for per-problem speedup ratios.
       strict_lengths: If ``True``, raise ``ValueError`` when raw cost/time arrays are
           missing or have mismatched sample counts across algorithms.
+      reference_cost: Best cost of the cohort on this problem. Used only when ``optimal_cost`` is
+          ``None`` (and the problem is not `HCP`): the row gaps become RPDs from it and the analysis
+          is labeled ``gap_reference="cohort_best"``. The statistical tests never read it.
 
   Returns:
       Immutable ``ProblemAnalysis`` containing omnibus tests, pairwise Wilcoxon + Holm
@@ -386,6 +399,15 @@ def analyze_problem(
   """
   active_analyzer = analyzer or StatisticalAnalyzer()
   algorithm_names = list(results.keys())
+
+  # HCP tours cost a count of non-graph edges, so a percentage over any reference is meaningless
+  # and `optimal: 0` would divide by zero: the gap is undefined whatever the config says (`DP18-10`).
+  is_hcp = is_hcp_problem(results)
+  if is_hcp:
+    optimal_cost = None
+  use_cohort_best = optimal_cost is None and reference_cost is not None and not is_hcp
+  gap_kind: GapReferenceKind = "cohort_best" if use_cohort_best else "optimal"
+  used_reference_cost = reference_cost if use_cohort_best else None
 
   if len(algorithm_names) < 2:
     logging.warning(
@@ -525,12 +547,12 @@ def analyze_problem(
     raw_feas = entry.get("raw_is_feasible")
     m_cost: float | None
     m_gap: float | None
-    if isinstance(raw_feas, list) and raw_feas:
+    if is_any_list(raw_feas) and raw_feas:
       feas_mask = np.asarray(raw_feas, dtype=bool)
       unpen_raw = entry.get("raw_unpenalized_costs")
       cost_src = (
         np.asarray(unpen_raw, dtype=np.float64)
-        if isinstance(unpen_raw, list) and len(unpen_raw) == len(feas_mask)
+        if is_any_list(unpen_raw) and len(unpen_raw) == len(feas_mask)
         else cost_data[idx]
       )
       if not bool(np.any(feas_mask)):
@@ -559,6 +581,10 @@ def analyze_problem(
     else:
       m_cost = _resolve_metric_mean(entry, "mean_cost", cost_data[idx], name)
       m_gap = _resolve_gap_mean(entry, m_cost, optimal_cost, gap_data[idx], name)
+    if is_hcp:
+      m_gap = None
+    elif use_cohort_best and m_gap is None:
+      m_gap = reference_gap_percent(m_cost, reference_cost)
     m_time = _resolve_metric_mean(entry, "mean_time", time_data[idx], name)
     speedup = (
       1.0 if name == baseline_name else ((baseline_time / m_time) if (m_time > 0.0 and baseline_time > 0.0) else 1.0)
@@ -572,6 +598,7 @@ def analyze_problem(
         speedup=speedup,
         mean_h2d_mb=float(finite_metric(entry.get("mean_h2d_mb")) or 0.0),
         mean_d2h_mb=float(finite_metric(entry.get("mean_d2h_mb")) or 0.0),
+        cycle_rate=entry_cycle_rate(entry),
       )
     )
 
@@ -582,6 +609,8 @@ def analyze_problem(
     algorithms=tuple(algorithm_names),
     alpha=active_analyzer.alpha,
     insufficient_data=False,
+    gap_reference=gap_kind,
+    reference_cost=used_reference_cost,
     rows=tuple(rows),
     cost_omnibus=cost_omnibus,
     cost_pairwise=cost_pairwise,
