@@ -1,0 +1,3385 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lucasgaldinos/gpu_accelerated_clean/configs/schemas/algorithms.schema.json",
+  "title": "Algorithm variants configuration",
+  "description": "Declarative GA composition (Design B, DP11-1) or monolithic class loading. Built-in strategies and pipeline steps are partitioned by PEP 544 protocol slots and validated against constructor signatures via discriminated `oneOf` branches; external custom classes are supported via `module` + `class` without modifying src/ (DP11-5, BUG-85, BUG-103).",
+  "type": "object",
+  "required": [
+    "default_params",
+    "algorithm_configs"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional JSON Schema reference used by editors for completion and validation."
+    },
+    "default_params": {
+      "type": "object",
+      "description": "Genetic Algorithm defaults applied to every variant unless overridden.",
+      "required": [
+        "population_size",
+        "mutation_rate",
+        "seed"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "population_size": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number of individuals kept per generation."
+        },
+        "mutation_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Per-individual probability of applying the mutation operator."
+        },
+        "seed": {
+          "type": "integer",
+          "description": "Base random seed; repetitions offset it."
+        }
+      }
+    },
+    "algorithm_configs": {
+      "type": "object",
+      "description": "Variant name -> configuration. Variant names are the labels reported in checkpoints and statistics.",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/algorithm_config"
+      }
+    }
+  },
+  "$defs": {
+    "algorithm_config": {
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "Modular GeneticAlgorithm",
+          "type": "object",
+          "required": [
+            "metaheuristic",
+            "use_gpu",
+            "description"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "metaheuristic": {
+              "const": "GeneticAlgorithm",
+              "description": "Selects the modular strategy-driven `GeneticAlgorithm` pipeline."
+            },
+            "use_gpu": {
+              "type": "boolean",
+              "description": "Whether the variant needs CuPy/CUDA at run time (the benchmark skips GPU variants when no device is present)."
+            },
+            "description": {
+              "type": "string",
+              "description": "Human-readable label copied into reports."
+            },
+            "params": {
+              "type": "object",
+              "description": "Modular `GeneticAlgorithm` parameters: `pipeline`, `local_search_stage`, `population_size`, `mutation_rate`, and `seed`.",
+              "additionalProperties": false,
+              "properties": {
+                "pipeline": {
+                  "type": "array",
+                  "description": "Optional list of generational pipeline step specifications (DP11-6, DP11-10).",
+                  "items": {
+                    "$ref": "#/$defs/pipeline_step"
+                  }
+                },
+                "penalty_policy": {
+                  "$ref": "#/$defs/sub_strategy_penalty_policy"
+                },
+                "decoder": {
+                  "$ref": "#/$defs/sub_strategy_route_decoder"
+                },
+                "bin_packing": {
+                  "$ref": "#/$defs/sub_strategy_bin_packing"
+                },
+                "local_search_stage": {
+                  "$ref": "#/$defs/local_search_stage"
+                },
+                "population_size": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "mutation_rate": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "seed": {
+                  "type": "integer"
+                }
+              }
+            },
+            "strategies": {
+              "type": "object",
+              "description": "Strategy slot -> class + parameters (Design B). Slots omitted from the pipeline stay `None`.",
+              "additionalProperties": false,
+              "properties": {
+                "initialization": {
+                  "$ref": "#/$defs/strategy_slot_initialization"
+                },
+                "selection": {
+                  "$ref": "#/$defs/strategy_slot_selection"
+                },
+                "crossover": {
+                  "$ref": "#/$defs/strategy_slot_crossover"
+                },
+                "mutation": {
+                  "$ref": "#/$defs/strategy_slot_mutation"
+                },
+                "local_search": {
+                  "$ref": "#/$defs/strategy_slot_local_search"
+                },
+                "evaluation": {
+                  "$ref": "#/$defs/strategy_slot_evaluation"
+                }
+              }
+            }
+          }
+        },
+        {
+          "title": "Monolithic Algorithm Class",
+          "type": "object",
+          "required": [
+            "metaheuristic",
+            "use_gpu",
+            "description",
+            "class_module",
+            "class_name"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "metaheuristic": {
+              "type": "string",
+              "minLength": 1,
+              "not": {
+                "const": "GeneticAlgorithm"
+              },
+              "description": "Non-modular metaheuristic identifier loaded dynamically via `class_module`/`class_name`.",
+              "examples": [
+                "GeneticAlgorithmFullGPUMonolithic"
+              ]
+            },
+            "use_gpu": {
+              "type": "boolean",
+              "description": "Whether the variant needs CuPy/CUDA at run time (the benchmark skips GPU variants when no device is present)."
+            },
+            "description": {
+              "type": "string",
+              "description": "Human-readable label copied into reports."
+            },
+            "class_module": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Dotted module path or config-relative .py file path for monolithic variants resolved by `AlgorithmConfig.get_class()`.",
+              "examples": [
+                "algorithms.archive.full_gpu_monolithic"
+              ]
+            },
+            "class_name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Class name inside `class_module`.",
+              "examples": [
+                "GeneticAlgorithmFullGPUMonolithic"
+              ]
+            },
+            "params": {
+              "type": "object",
+              "description": "Constructor keyword arguments forwarded to the monolithic algorithm class.",
+              "additionalProperties": true,
+              "properties": {
+                "local_search_stage": {
+                  "$ref": "#/$defs/local_search_stage"
+                },
+                "population_size": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "mutation_rate": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "seed": {
+                  "type": "integer"
+                },
+                "tournament_size": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "description": "Monolithic-only alias of the selection tournament size."
+                },
+                "two_opt_iterations": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Monolithic-only alias of the 2-opt pass cap."
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "local_search_stage": {
+      "type": "string",
+      "enum": [
+        "post_crossover",
+        "post_mutation",
+        "post_evaluation",
+        "post_evolution",
+        "none"
+      ],
+      "description": "Where the local-search strategy runs inside the generation pipeline (`LocalSearchStage`)."
+    },
+    "strategy_slot_initialization": {
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "InitializationCPUPermRandom",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "InitializationCPUPermRandom",
+              "description": "Built-in `InitializationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_initialization_cpu_perm_random",
+              "description": "Constructor keyword arguments for this `initialization` strategy class."
+            }
+          }
+        },
+        {
+          "title": "InitializationCPURouteClarkeWright",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "InitializationCPURouteClarkeWright",
+              "description": "Built-in `InitializationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_initialization_cpu_route_clarke_wright",
+              "description": "Constructor keyword arguments for this `initialization` strategy class."
+            }
+          }
+        },
+        {
+          "title": "InitializationCPURouteSweep",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "InitializationCPURouteSweep",
+              "description": "Built-in `InitializationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_initialization_cpu_route_sweep",
+              "description": "Constructor keyword arguments for this `initialization` strategy class."
+            }
+          }
+        },
+        {
+          "title": "InitializationCPUTourNearestNeighbor",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "InitializationCPUTourNearestNeighbor",
+              "description": "Built-in `InitializationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_initialization_cpu_tour_nearest_neighbor",
+              "description": "Constructor keyword arguments for this `initialization` strategy class."
+            }
+          }
+        },
+        {
+          "title": "InitializationGPUPermRandom",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "InitializationGPUPermRandom",
+              "description": "Built-in `InitializationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_initialization_gpu_perm_random",
+              "description": "Constructor keyword arguments for this `initialization` strategy class."
+            }
+          }
+        },
+        {
+          "title": "InitializationGPURouteClarkeWright",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "InitializationGPURouteClarkeWright",
+              "description": "Built-in `InitializationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_initialization_gpu_route_clarke_wright",
+              "description": "Constructor keyword arguments for this `initialization` strategy class."
+            }
+          }
+        },
+        {
+          "title": "InitializationGPURouteSweep",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "InitializationGPURouteSweep",
+              "description": "Built-in `InitializationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_initialization_gpu_route_sweep",
+              "description": "Constructor keyword arguments for this `initialization` strategy class."
+            }
+          }
+        },
+        {
+          "title": "InitializationGPUTourNearestNeighbor",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "InitializationGPUTourNearestNeighbor",
+              "description": "Built-in `InitializationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_initialization_gpu_tour_nearest_neighbor",
+              "description": "Constructor keyword arguments for this `initialization` strategy class."
+            }
+          }
+        },
+        {
+          "title": "External custom initialization strategy (module + class)",
+          "type": "object",
+          "required": [
+            "module",
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Dotted Python module path or config-relative .py file path for loading an external custom class outside the built-in registry without modifying src/."
+            },
+            "class": {
+              "type": "string",
+              "minLength": 1,
+              "description": "External custom initialization strategy class name exported by `module`."
+            },
+            "params": {
+              "type": "object",
+              "description": "Constructor keyword arguments passed to the external custom class."
+            }
+          }
+        }
+      ]
+    },
+    "strategy_slot_selection": {
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "SelectionCPURouletteWheel",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "SelectionCPURouletteWheel",
+              "description": "Built-in `SelectionStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_selection_cpu_roulette_wheel",
+              "description": "Constructor keyword arguments for this `selection` strategy class."
+            }
+          }
+        },
+        {
+          "title": "SelectionCPUTournament",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "SelectionCPUTournament",
+              "description": "Built-in `SelectionStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_selection_cpu_tournament",
+              "description": "Constructor keyword arguments for this `selection` strategy class."
+            }
+          }
+        },
+        {
+          "title": "SelectionGPUTournament",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "SelectionGPUTournament",
+              "description": "Built-in `SelectionStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_selection_gpu_tournament",
+              "description": "Constructor keyword arguments for this `selection` strategy class."
+            }
+          }
+        },
+        {
+          "title": "External custom selection strategy (module + class)",
+          "type": "object",
+          "required": [
+            "module",
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Dotted Python module path or config-relative .py file path for loading an external custom class outside the built-in registry without modifying src/."
+            },
+            "class": {
+              "type": "string",
+              "minLength": 1,
+              "description": "External custom selection strategy class name exported by `module`."
+            },
+            "params": {
+              "type": "object",
+              "description": "Constructor keyword arguments passed to the external custom class."
+            }
+          }
+        }
+      ]
+    },
+    "strategy_slot_crossover": {
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "CrossoverCPUPermOrder",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "CrossoverCPUPermOrder",
+              "description": "Built-in `CrossoverStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_crossover_cpu_perm_order",
+              "description": "Constructor keyword arguments for this `crossover` strategy class."
+            }
+          }
+        },
+        {
+          "title": "CrossoverCPUPermPartiallyMapped",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "CrossoverCPUPermPartiallyMapped",
+              "description": "Built-in `CrossoverStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_crossover_cpu_perm_partially_mapped",
+              "description": "Constructor keyword arguments for this `crossover` strategy class."
+            }
+          }
+        },
+        {
+          "title": "CrossoverCPURouteRBX",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "CrossoverCPURouteRBX",
+              "description": "Built-in `CrossoverStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_crossover_cpu_route_rbx",
+              "description": "Constructor keyword arguments for this `crossover` strategy class."
+            }
+          }
+        },
+        {
+          "title": "CrossoverGPUPermOrder",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "CrossoverGPUPermOrder",
+              "description": "Built-in `CrossoverStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_crossover_gpu_perm_order",
+              "description": "Constructor keyword arguments for this `crossover` strategy class."
+            }
+          }
+        },
+        {
+          "title": "CrossoverGPUPermPartiallyMapped",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "CrossoverGPUPermPartiallyMapped",
+              "description": "Built-in `CrossoverStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_crossover_gpu_perm_partially_mapped",
+              "description": "Constructor keyword arguments for this `crossover` strategy class."
+            }
+          }
+        },
+        {
+          "title": "CrossoverGPURouteRBX",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "CrossoverGPURouteRBX",
+              "description": "Built-in `CrossoverStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_crossover_gpu_route_rbx",
+              "description": "Constructor keyword arguments for this `crossover` strategy class."
+            }
+          }
+        },
+        {
+          "title": "External custom crossover strategy (module + class)",
+          "type": "object",
+          "required": [
+            "module",
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Dotted Python module path or config-relative .py file path for loading an external custom class outside the built-in registry without modifying src/."
+            },
+            "class": {
+              "type": "string",
+              "minLength": 1,
+              "description": "External custom crossover strategy class name exported by `module`."
+            },
+            "params": {
+              "type": "object",
+              "description": "Constructor keyword arguments passed to the external custom class."
+            }
+          }
+        }
+      ]
+    },
+    "strategy_slot_mutation": {
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "MutationCPUPermInversion",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "MutationCPUPermInversion",
+              "description": "Built-in `MutationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_mutation_cpu_perm_inversion",
+              "description": "Constructor keyword arguments for this `mutation` strategy class."
+            }
+          }
+        },
+        {
+          "title": "MutationCPUPermSwap",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "MutationCPUPermSwap",
+              "description": "Built-in `MutationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_mutation_cpu_perm_swap",
+              "description": "Constructor keyword arguments for this `mutation` strategy class."
+            }
+          }
+        },
+        {
+          "title": "MutationCPURouteRelocate",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "MutationCPURouteRelocate",
+              "description": "Built-in `MutationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_mutation_cpu_route_relocate",
+              "description": "Constructor keyword arguments for this `mutation` strategy class."
+            }
+          }
+        },
+        {
+          "title": "MutationCPURouteSwap",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "MutationCPURouteSwap",
+              "description": "Built-in `MutationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_mutation_cpu_route_swap",
+              "description": "Constructor keyword arguments for this `mutation` strategy class."
+            }
+          }
+        },
+        {
+          "title": "MutationGPUPermInversion",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "MutationGPUPermInversion",
+              "description": "Built-in `MutationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_mutation_gpu_perm_inversion",
+              "description": "Constructor keyword arguments for this `mutation` strategy class."
+            }
+          }
+        },
+        {
+          "title": "MutationGPUPermSwap",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "MutationGPUPermSwap",
+              "description": "Built-in `MutationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_mutation_gpu_perm_swap",
+              "description": "Constructor keyword arguments for this `mutation` strategy class."
+            }
+          }
+        },
+        {
+          "title": "MutationGPURouteRelocate",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "MutationGPURouteRelocate",
+              "description": "Built-in `MutationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_mutation_gpu_route_relocate",
+              "description": "Constructor keyword arguments for this `mutation` strategy class."
+            }
+          }
+        },
+        {
+          "title": "MutationGPURouteSwap",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "MutationGPURouteSwap",
+              "description": "Built-in `MutationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_mutation_gpu_route_swap",
+              "description": "Constructor keyword arguments for this `mutation` strategy class."
+            }
+          }
+        },
+        {
+          "title": "External custom mutation strategy (module + class)",
+          "type": "object",
+          "required": [
+            "module",
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Dotted Python module path or config-relative .py file path for loading an external custom class outside the built-in registry without modifying src/."
+            },
+            "class": {
+              "type": "string",
+              "minLength": 1,
+              "description": "External custom mutation strategy class name exported by `module`."
+            },
+            "params": {
+              "type": "object",
+              "description": "Constructor keyword arguments passed to the external custom class."
+            }
+          }
+        }
+      ]
+    },
+    "strategy_slot_local_search": {
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "LocalSearchCPURouteThreeOpt",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchCPURouteThreeOpt",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_cpu_route_three_opt",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchCPURouteTwoOptStar",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchCPURouteTwoOptStar",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_cpu_route_two_opt_star",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchCPUTourThreeOpt",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchCPUTourThreeOpt",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_cpu_tour_three_opt",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchCPUTourThreeOptAsymmetric",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchCPUTourThreeOptAsymmetric",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_cpu_tour_three_opt_asymmetric",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchCPUTourTwoOpt",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchCPUTourTwoOpt",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_cpu_tour_two_opt",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchCPUTourTwoOptAsymmetric",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchCPUTourTwoOptAsymmetric",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_cpu_tour_two_opt_asymmetric",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchGPURouteThreeOpt",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchGPURouteThreeOpt",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_gpu_route_three_opt",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchGPURouteTwoOptStar",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchGPURouteTwoOptStar",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_gpu_route_two_opt_star",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchGPUTourThreeOpt",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchGPUTourThreeOpt",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_gpu_tour_three_opt",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchGPUTourThreeOptAsymmetric",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchGPUTourThreeOptAsymmetric",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_gpu_tour_three_opt_asymmetric",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchGPUTourTwoOpt",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchGPUTourTwoOpt",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_gpu_tour_two_opt",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchGPUTourTwoOptAsymmetric",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchGPUTourTwoOptAsymmetric",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_gpu_tour_two_opt_asymmetric",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchNoOp",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "LocalSearchNoOp",
+              "description": "Built-in `LocalSearchStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_local_search_no_op",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchGPURouteThreeOptSegmentedBlock (external: ../gpu_route_three_opt_variants.py)",
+          "type": "object",
+          "required": [
+            "module",
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "const": "../gpu_route_three_opt_variants.py",
+              "description": "External Python module path or config-relative .py file path."
+            },
+            "class": {
+              "const": "LocalSearchGPURouteThreeOptSegmentedBlock",
+              "description": "External custom local_search strategy class exported by `../gpu_route_three_opt_variants.py`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_ext_gpu_route_three_opt_variants_py_local_search_gpu_route_three_opt_segmented_block",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchGPURouteThreeOptWarpBlockHybrid (external: ../gpu_route_three_opt_variants.py)",
+          "type": "object",
+          "required": [
+            "module",
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "const": "../gpu_route_three_opt_variants.py",
+              "description": "External Python module path or config-relative .py file path."
+            },
+            "class": {
+              "const": "LocalSearchGPURouteThreeOptWarpBlockHybrid",
+              "description": "External custom local_search strategy class exported by `../gpu_route_three_opt_variants.py`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_ext_gpu_route_three_opt_variants_py_local_search_gpu_route_three_opt_warp_block_hybrid",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "LocalSearchGPURouteThreeOptWarpPerRoute (external: ../gpu_route_three_opt_variants.py)",
+          "type": "object",
+          "required": [
+            "module",
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "const": "../gpu_route_three_opt_variants.py",
+              "description": "External Python module path or config-relative .py file path."
+            },
+            "class": {
+              "const": "LocalSearchGPURouteThreeOptWarpPerRoute",
+              "description": "External custom local_search strategy class exported by `../gpu_route_three_opt_variants.py`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_ext_gpu_route_three_opt_variants_py_local_search_gpu_route_three_opt_warp_per_route",
+              "description": "Constructor keyword arguments for this `local_search` strategy class."
+            }
+          }
+        },
+        {
+          "title": "External custom local_search strategy (module + class)",
+          "type": "object",
+          "required": [
+            "module",
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Dotted Python module path or config-relative .py file path for loading an external custom class outside the built-in registry without modifying src/."
+            },
+            "class": {
+              "type": "string",
+              "minLength": 1,
+              "description": "External custom local_search strategy class name exported by `module`."
+            },
+            "params": {
+              "type": "object",
+              "description": "Constructor keyword arguments passed to the external custom class."
+            }
+          },
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "module",
+                  "class"
+                ],
+                "properties": {
+                  "module": {
+                    "const": "../gpu_route_three_opt_variants.py"
+                  },
+                  "class": {
+                    "const": "LocalSearchGPURouteThreeOptSegmentedBlock"
+                  }
+                }
+              },
+              {
+                "required": [
+                  "module",
+                  "class"
+                ],
+                "properties": {
+                  "module": {
+                    "const": "../gpu_route_three_opt_variants.py"
+                  },
+                  "class": {
+                    "const": "LocalSearchGPURouteThreeOptWarpBlockHybrid"
+                  }
+                }
+              },
+              {
+                "required": [
+                  "module",
+                  "class"
+                ],
+                "properties": {
+                  "module": {
+                    "const": "../gpu_route_three_opt_variants.py"
+                  },
+                  "class": {
+                    "const": "LocalSearchGPURouteThreeOptWarpPerRoute"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "strategy_slot_evaluation": {
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "EvaluationCPUCost",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "EvaluationCPUCost",
+              "description": "Built-in `EvaluationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_evaluation_cpu_cost",
+              "description": "Constructor keyword arguments for this `evaluation` strategy class."
+            }
+          }
+        },
+        {
+          "title": "EvaluationGPUCost",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "EvaluationGPUCost",
+              "description": "Built-in `EvaluationStrategy` implementation registered in `STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_evaluation_gpu_cost",
+              "description": "Constructor keyword arguments for this `evaluation` strategy class."
+            }
+          }
+        },
+        {
+          "title": "External custom evaluation strategy (module + class)",
+          "type": "object",
+          "required": [
+            "module",
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Dotted Python module path or config-relative .py file path for loading an external custom class outside the built-in registry without modifying src/."
+            },
+            "class": {
+              "type": "string",
+              "minLength": 1,
+              "description": "External custom evaluation strategy class name exported by `module`."
+            },
+            "params": {
+              "type": "object",
+              "description": "Constructor keyword arguments passed to the external custom class."
+            }
+          }
+        }
+      ]
+    },
+    "sub_strategy_penalty_policy": {
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "AdaptivePenaltyPolicy",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "AdaptivePenaltyPolicy",
+              "description": "Built-in `PenaltyPolicy` implementation registered in `SUB_STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_adaptive_penalty_policy",
+              "description": "Constructor keyword arguments for this `penalty_policy` sub-strategy class."
+            }
+          }
+        },
+        {
+          "title": "FixedPenaltyPolicy",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "FixedPenaltyPolicy",
+              "description": "Built-in `PenaltyPolicy` implementation registered in `SUB_STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_fixed_penalty_policy",
+              "description": "Constructor keyword arguments for this `penalty_policy` sub-strategy class."
+            }
+          }
+        },
+        {
+          "title": "InstanceScaledPenaltyPolicy",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "InstanceScaledPenaltyPolicy",
+              "description": "Built-in `PenaltyPolicy` implementation registered in `SUB_STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_instance_scaled_penalty_policy",
+              "description": "Constructor keyword arguments for this `penalty_policy` sub-strategy class."
+            }
+          }
+        },
+        {
+          "title": "StrictFeasibilityPolicy",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "StrictFeasibilityPolicy",
+              "description": "Built-in `PenaltyPolicy` implementation registered in `SUB_STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_strict_feasibility_policy",
+              "description": "Constructor keyword arguments for this `penalty_policy` sub-strategy class."
+            }
+          }
+        },
+        {
+          "title": "External custom penalty_policy sub-strategy (module + class)",
+          "type": "object",
+          "required": [
+            "module",
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Dotted Python module path or config-relative .py file path for loading an external custom class outside the built-in registry without modifying src/."
+            },
+            "class": {
+              "type": "string",
+              "minLength": 1,
+              "description": "External custom penalty_policy sub-strategy class name exported by `module`."
+            },
+            "params": {
+              "type": "object",
+              "description": "Constructor keyword arguments passed to the external custom class."
+            }
+          }
+        }
+      ]
+    },
+    "sub_strategy_route_decoder": {
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "GreedySplitDecoder",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "GreedySplitDecoder",
+              "description": "Built-in `RouteDecoder` implementation registered in `SUB_STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_greedy_split_decoder",
+              "description": "Constructor keyword arguments for this `decoder` sub-strategy class."
+            }
+          }
+        },
+        {
+          "title": "PrinsSplitDecoder",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "PrinsSplitDecoder",
+              "description": "Built-in `RouteDecoder` implementation registered in `SUB_STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_prins_split_decoder",
+              "description": "Constructor keyword arguments for this `decoder` sub-strategy class."
+            }
+          }
+        },
+        {
+          "title": "External custom decoder sub-strategy (module + class)",
+          "type": "object",
+          "required": [
+            "module",
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Dotted Python module path or config-relative .py file path for loading an external custom class outside the built-in registry without modifying src/."
+            },
+            "class": {
+              "type": "string",
+              "minLength": 1,
+              "description": "External custom decoder sub-strategy class name exported by `module`."
+            },
+            "params": {
+              "type": "object",
+              "description": "Constructor keyword arguments passed to the external custom class."
+            }
+          }
+        }
+      ]
+    },
+    "sub_strategy_bin_packing": {
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "BinPackingCPUBFD",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "BinPackingCPUBFD",
+              "description": "Built-in `BinPackingStrategy` implementation registered in `SUB_STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_bin_packing_cpubfd",
+              "description": "Constructor keyword arguments for this `bin_packing` sub-strategy class."
+            }
+          }
+        },
+        {
+          "title": "BinPackingCPUFFD",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "BinPackingCPUFFD",
+              "description": "Built-in `BinPackingStrategy` implementation registered in `SUB_STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_bin_packing_cpuffd",
+              "description": "Constructor keyword arguments for this `bin_packing` sub-strategy class."
+            }
+          }
+        },
+        {
+          "title": "BinPackingGPUBFD",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "BinPackingGPUBFD",
+              "description": "Built-in `BinPackingStrategy` implementation registered in `SUB_STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_bin_packing_gpubfd",
+              "description": "Constructor keyword arguments for this `bin_packing` sub-strategy class."
+            }
+          }
+        },
+        {
+          "title": "BinPackingGPUFFD",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "BinPackingGPUFFD",
+              "description": "Built-in `BinPackingStrategy` implementation registered in `SUB_STRATEGY_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_bin_packing_gpuffd",
+              "description": "Constructor keyword arguments for this `bin_packing` sub-strategy class."
+            }
+          }
+        },
+        {
+          "title": "External custom bin_packing sub-strategy (module + class)",
+          "type": "object",
+          "required": [
+            "module",
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Dotted Python module path or config-relative .py file path for loading an external custom class outside the built-in registry without modifying src/."
+            },
+            "class": {
+              "type": "string",
+              "minLength": 1,
+              "description": "External custom bin_packing sub-strategy class name exported by `module`."
+            },
+            "params": {
+              "type": "object",
+              "description": "Constructor keyword arguments passed to the external custom class."
+            }
+          }
+        }
+      ]
+    },
+    "pipeline_step": {
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "EliteOnlyLocalSearchStep",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "EliteOnlyLocalSearchStep",
+              "description": "Built-in `GenerationStep` implementation registered in `PIPELINE_STEP_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_elite_only_local_search_step",
+              "description": "Constructor keyword arguments for this pipeline step class."
+            }
+          }
+        },
+        {
+          "title": "FleetBinPackStep",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "FleetBinPackStep",
+              "description": "Built-in `GenerationStep` implementation registered in `PIPELINE_STEP_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_fleet_bin_pack_step",
+              "description": "Constructor keyword arguments for this pipeline step class."
+            }
+          }
+        },
+        {
+          "title": "GiantTourEncodeStep",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "GiantTourEncodeStep",
+              "description": "Built-in `GenerationStep` implementation registered in `PIPELINE_STEP_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_giant_tour_encode_step",
+              "description": "Constructor keyword arguments for this pipeline step class."
+            }
+          }
+        },
+        {
+          "title": "PenaltyAdaptationStep",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "PenaltyAdaptationStep",
+              "description": "Built-in `GenerationStep` implementation registered in `PIPELINE_STEP_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_penalty_adaptation_step",
+              "description": "Constructor keyword arguments for this pipeline step class."
+            }
+          }
+        },
+        {
+          "title": "PeriodicLocalSearchStep",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "PeriodicLocalSearchStep",
+              "description": "Built-in `GenerationStep` implementation registered in `PIPELINE_STEP_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_periodic_local_search_step",
+              "description": "Constructor keyword arguments for this pipeline step class."
+            }
+          }
+        },
+        {
+          "title": "PostInitLocalSearchStep",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "PostInitLocalSearchStep",
+              "description": "Built-in `GenerationStep` implementation registered in `PIPELINE_STEP_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_post_init_local_search_step",
+              "description": "Constructor keyword arguments for this pipeline step class."
+            }
+          }
+        },
+        {
+          "title": "SplitDecodeStep",
+          "type": "object",
+          "required": [
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "class": {
+              "const": "SplitDecodeStep",
+              "description": "Built-in `GenerationStep` implementation registered in `PIPELINE_STEP_REGISTRY`."
+            },
+            "params": {
+              "$ref": "#/$defs/params_split_decode_step",
+              "description": "Constructor keyword arguments for this pipeline step class."
+            }
+          }
+        },
+        {
+          "title": "External custom pipeline step (module + class)",
+          "type": "object",
+          "required": [
+            "module",
+            "class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Dotted Python module path or config-relative .py file path for loading an external custom class outside the built-in registry without modifying src/."
+            },
+            "class": {
+              "type": "string",
+              "minLength": 1,
+              "description": "External custom pipeline step class name exported by `module`."
+            },
+            "params": {
+              "type": "object",
+              "description": "Constructor keyword arguments passed to the external custom class."
+            }
+          }
+        }
+      ]
+    },
+    "params_initialization_cpu_perm_random": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_initialization_cpu_route_clarke_wright": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shape_param": {
+          "type": "number"
+        },
+        "noise": {
+          "type": "number"
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "output_format": {
+          "type": "string",
+          "enum": [
+            "giant_tour",
+            "delimited"
+          ]
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_initialization_cpu_route_sweep": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "output_format": {
+          "type": "string",
+          "enum": [
+            "giant_tour",
+            "delimited"
+          ]
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_initialization_cpu_tour_nearest_neighbor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "k": {
+          "type": "integer",
+          "minimum": 1,
+          "$comment": "Advisory bound: tournament size or candidate-list width >= 1.",
+          "description": "Tournament size (selection) or candidate-list width (initialization)."
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_initialization_gpu_perm_random": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        },
+        "return_gpu": {
+          "type": "boolean",
+          "description": "Keep produced routes/costs in VRAM instead of returning host arrays."
+        }
+      }
+    },
+    "params_initialization_gpu_route_clarke_wright": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shape_param": {
+          "type": "number"
+        },
+        "noise": {
+          "type": "number"
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "output_format": {
+          "type": "string",
+          "enum": [
+            "giant_tour",
+            "delimited"
+          ]
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "return_gpu": {
+          "type": "boolean",
+          "description": "Keep produced routes/costs in VRAM instead of returning host arrays."
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_initialization_gpu_route_sweep": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "output_format": {
+          "type": "string",
+          "enum": [
+            "giant_tour",
+            "delimited"
+          ]
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "return_gpu": {
+          "type": "boolean",
+          "description": "Keep produced routes/costs in VRAM instead of returning host arrays."
+        }
+      }
+    },
+    "params_initialization_gpu_tour_nearest_neighbor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "k": {
+          "type": "integer",
+          "minimum": 1,
+          "$comment": "Advisory bound: tournament size or candidate-list width >= 1.",
+          "description": "Tournament size (selection) or candidate-list width (initialization)."
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        },
+        "return_gpu": {
+          "type": "boolean",
+          "description": "Keep produced routes/costs in VRAM instead of returning host arrays."
+        }
+      }
+    },
+    "params_selection_cpu_roulette_wheel": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_selection_cpu_tournament": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "k": {
+          "type": "integer",
+          "minimum": 1,
+          "$comment": "Advisory bound: tournament size or candidate-list width >= 1.",
+          "description": "Tournament size (selection) or candidate-list width (initialization)."
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_selection_gpu_tournament": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "k": {
+          "type": "integer",
+          "minimum": 1,
+          "$comment": "Advisory bound: tournament size or candidate-list width >= 1.",
+          "description": "Tournament size (selection) or candidate-list width (initialization)."
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_crossover_cpu_perm_order": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_crossover_cpu_perm_partially_mapped": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_crossover_cpu_route_rbx": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_crossover_gpu_perm_order": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_crossover_gpu_perm_partially_mapped": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_crossover_gpu_route_rbx": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "return_gpu": {
+          "type": "boolean",
+          "description": "Keep produced routes/costs in VRAM instead of returning host arrays."
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_mutation_cpu_perm_inversion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        }
+      }
+    },
+    "params_mutation_cpu_perm_swap": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        }
+      }
+    },
+    "params_mutation_cpu_route_relocate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_mutation_cpu_route_swap": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_mutation_gpu_perm_inversion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        }
+      }
+    },
+    "params_mutation_gpu_perm_swap": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        }
+      }
+    },
+    "params_mutation_gpu_route_relocate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        },
+        "return_gpu": {
+          "type": "boolean",
+          "description": "Keep produced routes/costs in VRAM instead of returning host arrays."
+        }
+      }
+    },
+    "params_mutation_gpu_route_swap": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        },
+        "return_gpu": {
+          "type": "boolean",
+          "description": "Keep produced routes/costs in VRAM instead of returning host arrays."
+        }
+      }
+    },
+    "params_local_search_cpu_route_three_opt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "split_mode": {
+          "type": "string",
+          "enum": [
+            "prins",
+            "greedy"
+          ]
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "penalty_policy": {
+          "$ref": "#/$defs/sub_strategy_penalty_policy"
+        },
+        "decoder": {
+          "$ref": "#/$defs/sub_strategy_route_decoder"
+        }
+      }
+    },
+    "params_local_search_cpu_route_two_opt_star": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best",
+            "multi_move"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "split_mode": {
+          "type": "string",
+          "enum": [
+            "prins",
+            "greedy"
+          ]
+        },
+        "intra_two_opt": {
+          "type": "boolean"
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "penalty_policy": {
+          "$ref": "#/$defs/sub_strategy_penalty_policy"
+        },
+        "decoder": {
+          "$ref": "#/$defs/sub_strategy_route_decoder"
+        }
+      }
+    },
+    "params_local_search_cpu_tour_three_opt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best",
+            "multi_move"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "inner_candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "skip_redundant_two_opt_cases": {
+          "type": "boolean"
+        }
+      }
+    },
+    "params_local_search_cpu_tour_three_opt_asymmetric": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best",
+            "multi_move"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "inner_candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "skip_redundant_two_opt_cases": {
+          "type": "boolean"
+        }
+      }
+    },
+    "params_local_search_cpu_tour_two_opt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best",
+            "first",
+            "multi_move"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        }
+      }
+    },
+    "params_local_search_cpu_tour_two_opt_asymmetric": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best",
+            "first",
+            "multi_move"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        }
+      }
+    },
+    "params_local_search_gpu_route_three_opt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "split_mode": {
+          "type": "string",
+          "enum": [
+            "prins",
+            "greedy"
+          ]
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "threads_per_block": {
+          "type": "integer",
+          "minimum": 32,
+          "$comment": "Advisory bound: GPU strategies clamp or derive block dimensions at runtime.",
+          "description": "CUDA threads per block for the GPU strategies (advisory lower bound)."
+        },
+        "penalty_policy": {
+          "$ref": "#/$defs/sub_strategy_penalty_policy"
+        },
+        "decoder": {
+          "$ref": "#/$defs/sub_strategy_route_decoder"
+        },
+        "hybrid_threshold": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "$comment": "Advisory bound: null keeps one warp per route; an integer >= 1 enables the block hand-off.",
+          "description": "Route 3-opt: routes with more customers than this are refined by the whole block instead of one warp; null refines every route with one warp."
+        }
+      }
+    },
+    "params_local_search_gpu_route_two_opt_star": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "batch",
+            "multi_move"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "split_mode": {
+          "type": "string",
+          "enum": [
+            "prins",
+            "greedy"
+          ]
+        },
+        "intra_two_opt": {
+          "type": "boolean"
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "threads_per_block": {
+          "type": "integer",
+          "minimum": 32,
+          "$comment": "Advisory bound: GPU strategies clamp or derive block dimensions at runtime.",
+          "description": "CUDA threads per block for the GPU strategies (advisory lower bound)."
+        },
+        "max_shared_dimension": {
+          "type": "integer"
+        },
+        "penalty_policy": {
+          "$ref": "#/$defs/sub_strategy_penalty_policy"
+        },
+        "decoder": {
+          "$ref": "#/$defs/sub_strategy_route_decoder"
+        }
+      }
+    },
+    "params_local_search_gpu_tour_three_opt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "batch",
+            "multi_move",
+            "naive"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "threads_per_block": {
+          "type": "integer",
+          "minimum": 32,
+          "$comment": "Advisory bound: GPU strategies clamp or derive block dimensions at runtime.",
+          "description": "CUDA threads per block for the GPU strategies (advisory lower bound)."
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "max_shared_tour_cities": {
+          "type": "integer",
+          "minimum": 2,
+          "$comment": "Advisory bound: minimum tour size for shared-memory caching.",
+          "description": "`n` above which the GPU 2-opt scans the tour tile by tile instead of caching it in shared memory (default 11 520)."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "inner_candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "skip_redundant_two_opt_cases": {
+          "type": "boolean"
+        }
+      }
+    },
+    "params_local_search_gpu_tour_three_opt_asymmetric": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "batch",
+            "multi_move",
+            "naive"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "threads_per_block": {
+          "type": "integer",
+          "minimum": 32,
+          "$comment": "Advisory bound: GPU strategies clamp or derive block dimensions at runtime.",
+          "description": "CUDA threads per block for the GPU strategies (advisory lower bound)."
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "max_shared_tour_cities": {
+          "type": "integer",
+          "minimum": 2,
+          "$comment": "Advisory bound: minimum tour size for shared-memory caching.",
+          "description": "`n` above which the GPU 2-opt scans the tour tile by tile instead of caching it in shared memory (default 11 520)."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        },
+        "inner_candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "skip_redundant_two_opt_cases": {
+          "type": "boolean"
+        }
+      }
+    },
+    "params_local_search_gpu_tour_two_opt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "batch",
+            "multi_move",
+            "naive"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "threads_per_block": {
+          "type": "integer",
+          "minimum": 32,
+          "$comment": "Advisory bound: GPU strategies clamp or derive block dimensions at runtime.",
+          "description": "CUDA threads per block for the GPU strategies (advisory lower bound)."
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "max_shared_tour_cities": {
+          "type": "integer",
+          "minimum": 2,
+          "$comment": "Advisory bound: minimum tour size for shared-memory caching.",
+          "description": "`n` above which the GPU 2-opt scans the tour tile by tile instead of caching it in shared memory (default 11 520)."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        }
+      }
+    },
+    "params_local_search_gpu_tour_two_opt_asymmetric": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "batch",
+            "multi_move",
+            "naive"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "threads_per_block": {
+          "type": "integer",
+          "minimum": 32,
+          "$comment": "Advisory bound: GPU strategies clamp or derive block dimensions at runtime.",
+          "description": "CUDA threads per block for the GPU strategies (advisory lower bound)."
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "max_shared_tour_cities": {
+          "type": "integer",
+          "minimum": 2,
+          "$comment": "Advisory bound: minimum tour size for shared-memory caching.",
+          "description": "`n` above which the GPU 2-opt scans the tour tile by tile instead of caching it in shared memory (default 11 520)."
+        },
+        "candidate_k": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: <= 0 or null disables candidate-list pruning.",
+          "description": "Nearest-neighbour list width; null or <= 0 keeps the exhaustive scan (DP10-20)."
+        }
+      }
+    },
+    "params_local_search_no_op": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        }
+      }
+    },
+    "params_ext_gpu_route_three_opt_variants_py_local_search_gpu_route_three_opt_segmented_block": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "split_mode": {},
+        "max_matrix_dimension": {
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "threads_per_block": {
+          "minimum": 32,
+          "$comment": "Advisory bound: GPU strategies clamp or derive block dimensions at runtime.",
+          "description": "CUDA threads per block for the GPU strategies (advisory lower bound)."
+        },
+        "penalty_policy": {},
+        "decoder": {}
+      }
+    },
+    "params_ext_gpu_route_three_opt_variants_py_local_search_gpu_route_three_opt_warp_block_hybrid": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hybrid_threshold": {
+          "minimum": 1,
+          "$comment": "Advisory bound: null keeps one warp per route; an integer >= 1 enables the block hand-off.",
+          "description": "Route 3-opt: routes with more customers than this are refined by the whole block instead of one warp; null refines every route with one warp."
+        },
+        "max_iterations": {
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "split_mode": {},
+        "max_matrix_dimension": {
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "threads_per_block": {
+          "minimum": 32,
+          "$comment": "Advisory bound: GPU strategies clamp or derive block dimensions at runtime.",
+          "description": "CUDA threads per block for the GPU strategies (advisory lower bound)."
+        },
+        "penalty_policy": {},
+        "decoder": {}
+      }
+    },
+    "params_ext_gpu_route_three_opt_variants_py_local_search_gpu_route_three_opt_warp_per_route": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_iterations": {
+          "minimum": 0,
+          "$comment": "Advisory bound: 0 disables 2-opt refinement passes.",
+          "description": "2-opt pass cap for the local-search strategies."
+        },
+        "split_mode": {},
+        "max_matrix_dimension": {
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "threads_per_block": {
+          "minimum": 32,
+          "$comment": "Advisory bound: GPU strategies clamp or derive block dimensions at runtime.",
+          "description": "CUDA threads per block for the GPU strategies (advisory lower bound)."
+        },
+        "penalty_policy": {},
+        "decoder": {}
+      }
+    },
+    "params_evaluation_cpu_cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "decoder": {
+          "$ref": "#/$defs/sub_strategy_route_decoder"
+        },
+        "split_mode": {
+          "type": "string",
+          "enum": [
+            "prins",
+            "greedy"
+          ]
+        },
+        "penalty_policy": {
+          "$ref": "#/$defs/sub_strategy_penalty_policy"
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        }
+      }
+    },
+    "params_evaluation_gpu_cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "return_gpu": {
+          "type": "boolean",
+          "description": "Keep produced routes/costs in VRAM instead of returning host arrays."
+        },
+        "threads_per_block": {
+          "type": "integer",
+          "minimum": 32,
+          "$comment": "Advisory bound: GPU strategies clamp or derive block dimensions at runtime.",
+          "description": "CUDA threads per block for the GPU strategies (advisory lower bound)."
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "decoder": {
+          "$ref": "#/$defs/sub_strategy_route_decoder"
+        },
+        "split_mode": {
+          "type": "string",
+          "enum": [
+            "prins",
+            "greedy"
+          ]
+        },
+        "penalty_policy": {
+          "$ref": "#/$defs/sub_strategy_penalty_policy"
+        }
+      }
+    },
+    "params_adaptive_penalty_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "epsilon_tol": {
+          "type": "number"
+        },
+        "up_factor": {
+          "type": "number"
+        },
+        "down_factor": {
+          "type": "number"
+        },
+        "target_feasible_low": {
+          "type": "number"
+        },
+        "target_feasible_high": {
+          "type": "number"
+        },
+        "min_scale": {
+          "type": "number"
+        },
+        "max_scale": {
+          "type": "number"
+        },
+        "safety_factor": {
+          "type": "number"
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_fixed_penalty_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "penalty_capacity": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "penalty_distance": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "penalty_vehicles": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_instance_scaled_penalty_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "safety_factor": {
+          "type": "number"
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_strict_feasibility_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_greedy_split_decoder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "use_gpu": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "return_gpu": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Keep produced routes/costs in VRAM instead of returning host arrays."
+        },
+        "max_vehicles": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_shared_customers": {
+          "type": "integer"
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "penalty_policy": {
+          "$ref": "#/$defs/sub_strategy_penalty_policy"
+        }
+      }
+    },
+    "params_prins_split_decoder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "use_gpu": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "return_gpu": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Keep produced routes/costs in VRAM instead of returning host arrays."
+        },
+        "max_vehicles": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_shared_customers": {
+          "type": "integer"
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "penalty_policy": {
+          "$ref": "#/$defs/sub_strategy_penalty_policy"
+        }
+      }
+    },
+    "params_bin_packing_cpubfd": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_bin_packing_cpuffd": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_bin_packing_gpubfd": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "max_shared_dimension": {
+          "type": "integer"
+        },
+        "return_gpu": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Keep produced routes/costs in VRAM instead of returning host arrays."
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_bin_packing_gpuffd": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "max_shared_dimension": {
+          "type": "integer"
+        },
+        "return_gpu": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Keep produced routes/costs in VRAM instead of returning host arrays."
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "array",
+            "null"
+          ],
+          "description": "Explicit seed override; the loader injects the run seed when omitted."
+        }
+      }
+    },
+    "params_elite_only_local_search_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "local_search": {
+          "$ref": "#/$defs/strategy_slot_local_search",
+          "description": "Local search strategy slot override; omitted inherits the variant's local_search strategy."
+        },
+        "evaluation": {
+          "$ref": "#/$defs/strategy_slot_evaluation",
+          "description": "Evaluation strategy slot override; omitted inherits the variant's evaluation strategy."
+        },
+        "elite_count": {
+          "type": "integer",
+          "minimum": 1,
+          "$comment": "Advisory bound: constructor enforces elite_count > 0.",
+          "description": "Number of top-fitness routes to refine (EliteOnlyLocalSearchStep)."
+        }
+      }
+    },
+    "params_fleet_bin_pack_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bin_packing": {
+          "$ref": "#/$defs/sub_strategy_bin_packing"
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "offspring",
+            "population"
+          ],
+          "description": "Target array to refine ('offspring' or 'population')."
+        }
+      }
+    },
+    "params_giant_tour_encode_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string",
+          "enum": [
+            "offspring",
+            "population"
+          ],
+          "description": "Target array to refine ('offspring' or 'population')."
+        },
+        "stage_anchor": {
+          "type": "string",
+          "enum": [
+            "pre_selection",
+            "pre_evaluation",
+            "post_survival"
+          ]
+        }
+      }
+    },
+    "params_penalty_adaptation_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "penalty_policy": {
+          "$ref": "#/$defs/sub_strategy_penalty_policy"
+        },
+        "interval": {
+          "type": "integer",
+          "minimum": 1,
+          "$comment": "Advisory bound: constructor enforces interval > 0.",
+          "description": "Generation interval between local search passes (PeriodicLocalSearchStep)."
+        }
+      }
+    },
+    "params_periodic_local_search_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "local_search": {
+          "$ref": "#/$defs/strategy_slot_local_search",
+          "description": "Local search strategy slot override; omitted inherits the variant's local_search strategy."
+        },
+        "interval": {
+          "type": "integer",
+          "minimum": 1,
+          "$comment": "Advisory bound: constructor enforces interval > 0.",
+          "description": "Generation interval between local search passes (PeriodicLocalSearchStep)."
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "offspring",
+            "population"
+          ],
+          "description": "Target array to refine ('offspring' or 'population')."
+        },
+        "re_evaluate": {
+          "$ref": "#/$defs/strategy_slot_evaluation",
+          "description": "Evaluation strategy slot required when target='population' to recompute fitness after local search."
+        }
+      }
+    },
+    "params_post_init_local_search_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "local_search": {
+          "$ref": "#/$defs/strategy_slot_local_search",
+          "description": "Local search strategy slot override; omitted inherits the variant's local_search strategy."
+        },
+        "evaluation": {
+          "$ref": "#/$defs/strategy_slot_evaluation",
+          "description": "Evaluation strategy slot override; omitted inherits the variant's evaluation strategy."
+        }
+      }
+    },
+    "params_split_decode_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "prins",
+            "greedy"
+          ],
+          "description": "Acceptance rule supported by this strategy's backend."
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "offspring",
+            "population"
+          ],
+          "description": "Target array to refine ('offspring' or 'population')."
+        },
+        "stage_anchor": {
+          "type": "string",
+          "enum": [
+            "pre_selection",
+            "pre_evaluation",
+            "post_survival"
+          ]
+        },
+        "use_gpu": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "max_vehicles": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_shared_customers": {
+          "type": "integer"
+        },
+        "max_matrix_dimension": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Advisory bound: n threshold for on-the-fly distances; null defers to DEFAULT_MAX_MATRIX_DIMENSION.",
+          "description": "`n` above which coordinate-based problems use on-the-fly distances; `null` defers to `DEFAULT_MAX_MATRIX_DIMENSION` (10 000)."
+        },
+        "penalty_policy": {
+          "$ref": "#/$defs/sub_strategy_penalty_policy"
+        },
+        "decoder": {
+          "$ref": "#/$defs/sub_strategy_route_decoder"
+        }
+      }
+    }
+  }
+}

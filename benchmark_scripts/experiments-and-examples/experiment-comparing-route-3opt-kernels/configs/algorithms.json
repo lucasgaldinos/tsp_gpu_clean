@@ -1,0 +1,278 @@
+{
+  "$schema": "./algorithms.schema.json",
+  "default_params": {
+    "population_size": 128,
+    "mutation_rate": 0.03,
+    "seed": 42
+  },
+  "algorithm_configs": {
+    "RouteThreeOpt_SegmentedBlock_GPU": {
+      "metaheuristic": "GeneticAlgorithm",
+      "use_gpu": true,
+      "description": "VRP split-memetic GPU pipeline with intra-route 3-opt, variant S: one block per individual, triple spaces of all routes split over the block threads",
+      "params": {
+        "local_search_stage": "none",
+        "pipeline": [
+          {
+            "class": "SplitDecodeStep"
+          },
+          {
+            "class": "PeriodicLocalSearchStep",
+            "params": {
+              "interval": 1,
+              "target": "offspring"
+            }
+          },
+          {
+            "class": "GiantTourEncodeStep"
+          }
+        ]
+      },
+      "strategies": {
+        "initialization": {
+          "class": "InitializationGPUPermRandom"
+        },
+        "selection": {
+          "class": "SelectionGPUTournament",
+          "params": {
+            "k": 3
+          }
+        },
+        "crossover": {
+          "class": "CrossoverGPUPermOrder"
+        },
+        "mutation": {
+          "class": "MutationGPUPermInversion"
+        },
+        "local_search": {
+          "module": "../gpu_route_three_opt_variants.py",
+          "class": "LocalSearchGPURouteThreeOptSegmentedBlock",
+          "params": {
+            "max_iterations": 10
+          }
+        },
+        "evaluation": {
+          "class": "EvaluationGPUCost",
+          "params": {
+            "split_mode": "prins"
+          }
+        }
+      }
+    },
+    "RouteThreeOpt_WarpPerRoute_GPU": {
+      "metaheuristic": "GeneticAlgorithm",
+      "use_gpu": true,
+      "description": "VRP split-memetic GPU pipeline with intra-route 3-opt, variant C: one warp per route from a block-level queue",
+      "params": {
+        "local_search_stage": "none",
+        "pipeline": [
+          {
+            "class": "SplitDecodeStep"
+          },
+          {
+            "class": "PeriodicLocalSearchStep",
+            "params": {
+              "interval": 1,
+              "target": "offspring"
+            }
+          },
+          {
+            "class": "GiantTourEncodeStep"
+          }
+        ]
+      },
+      "strategies": {
+        "initialization": {
+          "class": "InitializationGPUPermRandom"
+        },
+        "selection": {
+          "class": "SelectionGPUTournament",
+          "params": {
+            "k": 3
+          }
+        },
+        "crossover": {
+          "class": "CrossoverGPUPermOrder"
+        },
+        "mutation": {
+          "class": "MutationGPUPermInversion"
+        },
+        "local_search": {
+          "module": "../gpu_route_three_opt_variants.py",
+          "class": "LocalSearchGPURouteThreeOptWarpPerRoute",
+          "params": {
+            "max_iterations": 10
+          }
+        },
+        "evaluation": {
+          "class": "EvaluationGPUCost",
+          "params": {
+            "split_mode": "prins"
+          }
+        }
+      }
+    },
+    "RouteThreeOpt_WarpBlockHybrid32_GPU": {
+      "metaheuristic": "GeneticAlgorithm",
+      "use_gpu": true,
+      "description": "VRP split-memetic GPU pipeline with intra-route 3-opt, variant C-hybrid: warp per route up to 32 customers, whole block above",
+      "params": {
+        "local_search_stage": "none",
+        "pipeline": [
+          {
+            "class": "SplitDecodeStep"
+          },
+          {
+            "class": "PeriodicLocalSearchStep",
+            "params": {
+              "interval": 1,
+              "target": "offspring"
+            }
+          },
+          {
+            "class": "GiantTourEncodeStep"
+          }
+        ]
+      },
+      "strategies": {
+        "initialization": {
+          "class": "InitializationGPUPermRandom"
+        },
+        "selection": {
+          "class": "SelectionGPUTournament",
+          "params": {
+            "k": 3
+          }
+        },
+        "crossover": {
+          "class": "CrossoverGPUPermOrder"
+        },
+        "mutation": {
+          "class": "MutationGPUPermInversion"
+        },
+        "local_search": {
+          "module": "../gpu_route_three_opt_variants.py",
+          "class": "LocalSearchGPURouteThreeOptWarpBlockHybrid",
+          "params": {
+            "max_iterations": 10,
+            "hybrid_threshold": 32
+          }
+        },
+        "evaluation": {
+          "class": "EvaluationGPUCost",
+          "params": {
+            "split_mode": "prins"
+          }
+        }
+      }
+    },
+    "RouteThreeOpt_WarpBlockHybrid64_GPU": {
+      "metaheuristic": "GeneticAlgorithm",
+      "use_gpu": true,
+      "description": "VRP split-memetic GPU pipeline with intra-route 3-opt, variant C-hybrid: warp per route up to 64 customers, whole block above",
+      "params": {
+        "local_search_stage": "none",
+        "pipeline": [
+          {
+            "class": "SplitDecodeStep"
+          },
+          {
+            "class": "PeriodicLocalSearchStep",
+            "params": {
+              "interval": 1,
+              "target": "offspring"
+            }
+          },
+          {
+            "class": "GiantTourEncodeStep"
+          }
+        ]
+      },
+      "strategies": {
+        "initialization": {
+          "class": "InitializationGPUPermRandom"
+        },
+        "selection": {
+          "class": "SelectionGPUTournament",
+          "params": {
+            "k": 3
+          }
+        },
+        "crossover": {
+          "class": "CrossoverGPUPermOrder"
+        },
+        "mutation": {
+          "class": "MutationGPUPermInversion"
+        },
+        "local_search": {
+          "module": "../gpu_route_three_opt_variants.py",
+          "class": "LocalSearchGPURouteThreeOptWarpBlockHybrid",
+          "params": {
+            "max_iterations": 10,
+            "hybrid_threshold": 64
+          }
+        },
+        "evaluation": {
+          "class": "EvaluationGPUCost",
+          "params": {
+            "split_mode": "prins"
+          }
+        }
+      }
+    },
+    "RouteThreeOpt_WarpBlockHybrid128_GPU": {
+      "metaheuristic": "GeneticAlgorithm",
+      "use_gpu": true,
+      "description": "VRP split-memetic GPU pipeline with intra-route 3-opt, variant C-hybrid: warp per route up to 128 customers, whole block above",
+      "params": {
+        "local_search_stage": "none",
+        "pipeline": [
+          {
+            "class": "SplitDecodeStep"
+          },
+          {
+            "class": "PeriodicLocalSearchStep",
+            "params": {
+              "interval": 1,
+              "target": "offspring"
+            }
+          },
+          {
+            "class": "GiantTourEncodeStep"
+          }
+        ]
+      },
+      "strategies": {
+        "initialization": {
+          "class": "InitializationGPUPermRandom"
+        },
+        "selection": {
+          "class": "SelectionGPUTournament",
+          "params": {
+            "k": 3
+          }
+        },
+        "crossover": {
+          "class": "CrossoverGPUPermOrder"
+        },
+        "mutation": {
+          "class": "MutationGPUPermInversion"
+        },
+        "local_search": {
+          "module": "../gpu_route_three_opt_variants.py",
+          "class": "LocalSearchGPURouteThreeOptWarpBlockHybrid",
+          "params": {
+            "max_iterations": 10,
+            "hybrid_threshold": 128
+          }
+        },
+        "evaluation": {
+          "class": "EvaluationGPUCost",
+          "params": {
+            "split_mode": "prins"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "$schema": "../../../../configs/schemas/problems.schema.json",
+  "problems": [
+    {
+      "name": "X-n101-k25",
+      "problem_type": "CVRP",
+      "optimal": 27591,
+      "size": 101
+    }
+  ]
+}
